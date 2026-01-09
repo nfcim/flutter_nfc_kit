@@ -7,7 +7,6 @@ import 'package:ndef/ndef.dart' as ndef;
 import 'package:ndef/ndef.dart' show TypeNameFormat; // for generated file
 import 'package:ndef/utilities.dart';
 import 'package:json_annotation/json_annotation.dart';
-import 'package:universal_platform/universal_platform.dart';
 
 part 'flutter_nfc_kit.g.dart';
 
@@ -278,7 +277,7 @@ class FlutterNfcKit {
 
   static const MethodChannel _channel = MethodChannel('flutter_nfc_kit/method');
 
-  static final EventChannel _tagEventChannel =
+  static const EventChannel _tagEventChannel =
       EventChannel('flutter_nfc_kit/event');
 
   /// Stream of NFC tag events. Each event is a [NFCTag] object.
@@ -286,11 +285,10 @@ class FlutterNfcKit {
   /// This is only supported on Android.
   /// On other platforms, this stream will always be empty.
   static Stream<NFCTag> get tagStream {
-    if (!UniversalPlatform.isAndroid) {
-      return const Stream<NFCTag>.empty();
-    }
     return _tagEventChannel.receiveBroadcastStream().map((dynamic event) {
+      print('renwei event = ${event}');
       final Map<String, dynamic> json = jsonDecode(event as String);
+      print('renwei event11 = ${event}');
       return NFCTag.fromJson(json);
     });
   }
@@ -317,8 +315,6 @@ class FlutterNfcKit {
   ///
   /// The four boolean flags [readIso14443A], [readIso14443B], [readIso18092], [readIso15693] control the NFC technology that would be tried.
   /// On iOS, setting any of [readIso14443A] and [readIso14443B] will enable `iso14443` in `pollingOption`.
-  /// On Samsung Android devices, you may need to have [readIso18092] set to read other types of cards (e.g. Felica).
-  /// See <https://github.com/nfcim/flutter_nfc_kit/issues/190> for detailed discussion.
   ///
   /// On Web, all parameters are ignored except [timeout] and [probeWebUSBMagic].
   /// If [probeWebUSBMagic] is set, the library will use the `PROBE` request to check whether the device supports our API (see [FlutterNfcKitWeb] for details).
@@ -426,6 +422,7 @@ class FlutterNfcKit {
   /// There must be a valid session when invoking.
   /// [message] is a list of NDEFRawRecord.
   static Future<void> writeNDEFRawRecords(List<NDEFRawRecord> message) async {
+    print("renwei data"+message.toString());
     var data = jsonEncode(message);
     return await _channel.invokeMethod('writeNDEF', {'data': data});
   }

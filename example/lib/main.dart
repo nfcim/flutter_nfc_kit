@@ -55,7 +55,7 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
     FlutterNfcKit.tagStream.listen((tag) {
       setState(() {
         _tag = tag;
-        print(_tag);
+        print('renwei flutter tag: ${_tag}');
       });
     });
   }
@@ -158,7 +158,7 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: _tag != null
                         ? Text(
-                            'ID: ${_tag!.id}\nStandard: ${_tag!.standard}\nType: ${_tag!.type}\nATQA: ${_tag!.atqa}\nSAK: ${_tag!.sak}\nHistorical Bytes: ${_tag!.historicalBytes}\nProtocol Info: ${_tag!.protocolInfo}\nApplication Data: ${_tag!.applicationData}\nHigher Layer Response: ${_tag!.hiLayerResponse}\nManufacturer: ${_tag!.manufacturer}\nSystem Code: ${_tag!.systemCode}\nDSF ID: ${_tag!.dsfId}\nNDEF Available: ${_tag!.ndefAvailable}\nNDEF Type: ${_tag!.ndefType}\nNDEF Writable: ${_tag!.ndefWritable}\nNDEF Can Make Read Only: ${_tag!.ndefCanMakeReadOnly}\nNDEF Capacity: ${_tag!.ndefCapacity}\nMifare Info:${_tag!.mifareInfo}\nTransceive Result:\n$_result\n\nBlock Message:\n$_mifareResult')
+                            'ID: ${_tag!.id}\nStandard: ${_tag!.standard}\nType: ${_tag!.type}\nATQA: ${_tag!.atqa}\nSAK: ${_tag!.sak}\nHistorical Bytes: ${_tag!.historicalBytes}\nProtocol Info: ${_tag!.protocolInfo}\nApplication Data: ${_tag!.applicationData}\nHigher Layer Response: ${_tag!.hiLayerResponse}\nManufacturer: ${_tag!.manufacturer}\nSystem Code: ${_tag!.systemCode}\nDSF ID: ${_tag!.dsfId}\nNDEF Available: ${_tag!.ndefAvailable}\nNDEF Type: ${_tag!.ndefType}\nNDEF Writable: ${_tag!.ndefWritable}\nNDEF Can Make Read Only: ${_tag!.ndefCanMakeReadOnly}\nNDEF Capacity: ${_tag!.ndefCapacity}\nMifare Info:${_tag!.mifareInfo} Transceive Result:\n$_result\n\nBlock Message:\n$_mifareResult')
                         : const Text('No tag polled yet.')),
               ])))),
           Center(
@@ -174,12 +174,15 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
                           if (_records!.isNotEmpty) {
                             try {
                               NFCTag tag = await FlutterNfcKit.poll();
+                              print("renwei poll");
                               setState(() {
                                 _tag = tag;
                               });
+
                               if (tag.type == NFCTagType.mifare_ultralight ||
                                   tag.type == NFCTagType.mifare_classic ||
-                                  tag.type == NFCTagType.iso15693) {
+                                  tag.type == NFCTagType.iso15693 ) {
+                                print("renwei tag.type"+_records.toString());
                                 await FlutterNfcKit.writeNDEFRecords(_records!);
                                 setState(() {
                                   _writeResult = 'OK';
@@ -197,6 +200,7 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
                               print(stacktrace);
                             } finally {
                               await FlutterNfcKit.finish();
+                              print("renwei finish");
                             }
                           } else {
                             setState(() {
@@ -302,7 +306,9 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
                                         });
                                       } else if (result is String &&
                                           result == "Delete") {
-                                        _records!.removeAt(index);
+                                            setState(() {
+                                              _records!.removeAt(index);
+                                            });
                                       }
                                     }
                                   },
