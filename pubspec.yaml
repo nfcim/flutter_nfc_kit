@@ -1,11 +1,11 @@
 name: flutter_nfc_kit
 description: Provide NFC functionality on Android, iOS & Web, including reading metadata, read & write NDEF records, and transceive layer 3 & 4 data with NFC tags / cards
-version: 3.6.1
+version: 3.6.0
 homepage: "https://github.com/nfcim/flutter_nfc_kit"
 
 environment:
-  sdk: ">=3.5.0 <4.0.0"
-  flutter: ">=3.24.0"
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.0.0"
 
 dependencies:
   flutter:
@@ -13,16 +13,14 @@ dependencies:
   flutter_web_plugins:
     sdk: flutter
   json_annotation: ^4.8.1
-  ndef: ^0.4.0
+  ndef: ^0.3.3
   convert: ^3.1.1
   logging: ^1.2.0
-  web: ^1.1.1
-  universal_platform: ^1.1.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  lints: ^6.0.0
+  lints: 4.0.0
   build_runner: ^2.4.9
   json_serializable: ^6.7.1
 
@@ -37,3 +35,6 @@ flutter:
       web:
         pluginClass: FlutterNfcKitWeb
         fileName: flutter_nfc_kit_web.dart
+      ohos:
+        package: im.nfc.flutter_nfc_kit
+        pluginClass: FlutterNfcKitPlugin

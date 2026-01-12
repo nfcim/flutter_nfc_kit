@@ -108,12 +108,12 @@ public class FlutterNfcKitPlugin: NSObject, FlutterPlugin, NFCTagReaderSessionDe
                     case let .iso7816(tag):
                         let apdu: NFCISO7816APDU? = NFCISO7816APDU(data: data)
                         if apdu == nil {
-                            result(FlutterError(code: "400", message: "APDU format error", details: nil))
+                            result(FlutterError(code: "400", message: "Command format error", details: nil))
                             return
                         }
                         tag.sendCommand(apdu: apdu!) { (response: Data, sw1: UInt8, sw2: UInt8, error: Error?) in
                             if let error = error {
-                                result(FlutterError(code: "500", message: "Communication error with iso7816 tag", details: error.localizedDescription))
+                                result(FlutterError(code: "500", message: "Communication error", details: error.localizedDescription))
                             } else {
                                 var response = response
                                 response.append(contentsOf: [sw1, sw2])
@@ -133,7 +133,7 @@ public class FlutterNfcKitPlugin: NSObject, FlutterPlugin, NFCTagReaderSessionDe
                         // the first byte in data is length, and iOS will add it for us, so skip it
                         tag.sendFeliCaCommand(commandPacket: data.advanced(by: 1)) { (response: Data, error: Error?) in
                             if let error = error {
-                                result(FlutterError(code: "500", message: "Communication error with felica tag", details: error.localizedDescription))
+                                result(FlutterError(code: "500", message: "Communication error", details: error.localizedDescription))
                             } else {
                                 if req is String {
                                     result(response.hexEncodedString())
@@ -145,7 +145,7 @@ public class FlutterNfcKitPlugin: NSObject, FlutterPlugin, NFCTagReaderSessionDe
                     case let .miFare(tag):
                         tag.sendMiFareCommand(commandPacket: data) { (response: Data, error: Error?) in
                             if let error = error {
-                                result(FlutterError(code: "500", message: "Communication error with mifare tag", details: error.localizedDescription))
+                                result(FlutterError(code: "500", message: "Communication error", details: error.localizedDescription))
                             } else {
                                 if req is String {
                                     result(response.hexEncodedString())
@@ -198,7 +198,7 @@ public class FlutterNfcKitPlugin: NSObject, FlutterPlugin, NFCTagReaderSessionDe
                 let extendedMode = (arguments["iso15693ExtendedMode"] as? Bool) ?? false
                 let handler = { (dataBlock: Data, error: Error?) in
                     if let error = error {
-                        result(FlutterError(code: "500", message: "Cannot read iso15693 tag", details: error.localizedDescription))
+                        result(FlutterError(code: "500", message: "Communication error", details: error.localizedDescription))
                     } else {
                         result(dataBlock)
                     }
@@ -210,19 +210,7 @@ public class FlutterNfcKitPlugin: NSObject, FlutterPlugin, NFCTagReaderSessionDe
                     let blockNumber = arguments["index"] as! Int
                     tag.extendedReadSingleBlock(requestFlags: RequestFlag(rawValue: rawFlags), blockNumber: blockNumber, completionHandler: handler)
                 }
-            }
-            else if case let .miFare(tag) = tag {
-                let blockNumber = arguments["index"] as! UInt8
-                let commandPacket = Data([0x30, blockNumber]) // MiFARE Classic / Ultralight READ command
-                tag.sendMiFareCommand(commandPacket: commandPacket) { (data, error) in
-                    if let error = error {
-                        result(FlutterError(code: "500", message: "Cannot read mifare tag", details: error.localizedDescription))
-                    } else {
-                        result(data)
-                    }
-                }
-            }
-            else {
+            } else {
                 result(FlutterError(code: "405", message: "readBlock not supported on this type of card", details: nil))
             }
         } else if call.method == "writeBlock" {
@@ -233,7 +221,7 @@ public class FlutterNfcKitPlugin: NSObject, FlutterPlugin, NFCTagReaderSessionDe
                 let extendedMode = (arguments["iso15693ExtendedMode"] as? Bool) ?? false
                 let handler = { (error: Error?) in
                     if let error = error {
-                        result(FlutterError(code: "500", message: "Cannot write iso15693 tag", details: error.localizedDescription))
+                        result(FlutterError(code: "500", message: "Communication error", details: error.localizedDescription))
                     } else {
                         result(nil)
                     }
@@ -245,25 +233,7 @@ public class FlutterNfcKitPlugin: NSObject, FlutterPlugin, NFCTagReaderSessionDe
                     let blockNumber = arguments["index"] as! Int
                     tag.extendedWriteSingleBlock(requestFlags: RequestFlag(rawValue: rawFlags), blockNumber: blockNumber, dataBlock: data, completionHandler: handler)
                 }
-            } 
-            else if case let .miFare(tag) = tag {
-                let blockNumber = arguments["index"] as! UInt8
-                let command = switch tag.mifareFamily {
-                case .ultralight:
-                    0xA2 // MiFARE Ultralight WRITE command
-                default:
-                    0xA0 // MiFARE Classic WRITE command
-                } as UInt8
-                let writeCommand = Data([command, blockNumber]) + data
-                tag.sendMiFareCommand(commandPacket: writeCommand) { (response, error) in
-                    if let error = error {
-                        result(FlutterError(code: "500", message: "Cannot write mifare tag", details: error.localizedDescription))
-                    } else {
-                        result(nil)
-                    }
-                }
-            }
-            else {
+            } else {
                 result(FlutterError(code: "405", message: "writeBlock not supported on this type of card", details: nil))
             }
         } else if call.method == "readNDEF" {

@@ -45,7 +45,48 @@ class _NDEFRecordSetting extends State<NDEFRecordSetting> {
       _typeController = TextEditingController.fromValue(
           TextEditingValue(text: widget.record.type!.toHexString()));
     }
-    _dropButtonValue = ndef.TypeNameFormat.values.indexOf(widget.record.tnf);
+    // 修复：正确映射TNF值到下拉菜单索引
+    _dropButtonValue = _getDropdownIndexFromTNF(widget.record.tnf);
+  }
+
+  int _getDropdownIndexFromTNF(ndef.TypeNameFormat tnf) {
+    switch (tnf) {
+      case ndef.TypeNameFormat.empty:
+        return 0;
+      case ndef.TypeNameFormat.nfcWellKnown:
+        return 1;
+      case ndef.TypeNameFormat.media:
+        return 2;
+      case ndef.TypeNameFormat.absoluteURI:
+        return 3;
+      case ndef.TypeNameFormat.nfcExternal:
+        return 4;
+      case ndef.TypeNameFormat.unchanged:
+        return 5;
+      case ndef.TypeNameFormat.unknown:
+      default:
+        return 6;
+    }
+  }
+
+  ndef.TypeNameFormat _getTNFFromDropdownIndex(int index) {
+    switch (index) {
+      case 0:
+        return ndef.TypeNameFormat.empty;
+      case 1:
+        return ndef.TypeNameFormat.nfcWellKnown;
+      case 2:
+        return ndef.TypeNameFormat.media;
+      case 3:
+        return ndef.TypeNameFormat.absoluteURI;
+      case 4:
+        return ndef.TypeNameFormat.nfcExternal;
+      case 5:
+        return ndef.TypeNameFormat.unchanged;
+      case 6:
+      default:
+        return ndef.TypeNameFormat.unknown;
+    }
   }
 
   @override
@@ -134,8 +175,7 @@ class _NDEFRecordSetting extends State<NDEFRecordSetting> {
                                   Navigator.pop(
                                       context,
                                       ndef.NDEFRecord(
-                                          tnf: ndef.TypeNameFormat
-                                              .values[_dropButtonValue],
+                                          tnf: _getTNFFromDropdownIndex(_dropButtonValue), // 使用新的映射方法
                                           type:
                                               (_typeController.text).toBytes(),
                                           id: (_identifierController.text)
