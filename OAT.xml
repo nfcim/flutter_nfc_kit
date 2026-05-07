@@ -87,6 +87,7 @@
             <filefilter name="defaultFilter" desc="Files not to check">
                 <filteritem type="filename" name="*.iml|*.json|*.txt" desc="desc files"/>
                 <filteritem type="filename" name="*.png|*.ico|*.jpg|*.webp|*.ttf|*.enc|*.mp3" desc="app resource files"/>
+                <filteritem type="filename" name="*.podspec|*.metadata|*.yaml" desc="编译配置文件,不影响兼容性"/>
                 <filteritem type="filename" name="*.so|*.har" desc="engine二进制文件,不影响兼容性"/>
                 <filteritem type="filename" name="*.tgz" desc="hvigor本地插件,不影响兼容性"/>
                 <filteritem type="filename" name="**.json5" desc="配置文件，flutter插件项目编译时会重写覆盖"/>
@@ -104,6 +105,7 @@
                 <filteritem type="filepath" name="example/ohos/.*" desc="flutter_nfc_kit开源库代码（或原库代码文件），原本就无协议头，不做侵入式修改"/>
             </filefilter>
             <filefilter name="copyrightPolicyFilter" desc="Filters for copyright header policies">
+                <filteritem type="filename" name="LICENSE" desc="开源许可文件，无需版权头"/>
                 <filteritem type="filepath" name="lib/.*" desc="flutter_nfc_kit开源库代码（或原库代码文件），原本就无版权头，不做侵入式修改"/>
                 <filteritem type="filepath" name="ohos/.*" desc="flutter_nfc_kit开源库代码（或原库代码文件），原本就无版权头，不做侵入式修改"/>
                 <filteritem type="filepath" name="example/lib/.*" desc="flutter_nfc_kit开源库代码（或原库代码文件），原本就无版权头，不做侵入式修改"/>
