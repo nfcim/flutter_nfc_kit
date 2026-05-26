@@ -6,20 +6,42 @@ This project is based on [flutter_nfc_kit](https://pub.dev/packages/flutter_nfc_
 
 ## 1. Installation and Usage
 
-### 1.1 Installation
+### 1.1 Installation Method
 
-Add the dependency in your `pubspec.yaml`:
+Enter the project directory and add the following dependency to pubspec.yaml:
 
+<!-- tabs:start -->
+
+#### pubspec.yaml
+
+```yaml
 ...
 
 dependencies:
   flutter_nfc_kit:
     git:
       url: https://gitcode.com/OpenHarmony-Flutter/fluttertpc_flutter_nfc_kit.git
-
+      # ref: 3.6.0-ohos.1.0.0-beta.1
+      ref: TAG   # Please select the TAG to the TAG Version Mapping
 ...
+```
 
-Then run `flutter pub get` in the project root.
+Execute the command
+
+```bash
+flutter pub get
+```
+
+### TAG Version Mapping
+
+| Flutter Framework Version | TAG                     | Branch  |
+|---------------------------|-------------------------|---------|
+| 3.22                      | 3.6.0-ohos.1.0.0-beta.1 | master  |
+| 3.27                      | 3.6.0-ohos.1.0.0-beta.1 | master  |
+| 3.35                      | 3.6.0-ohos.1.0.0-beta.1 | master  |
+
+<!-- tabs:end -->
+
 
 ### 1.2 OHOS setup
 

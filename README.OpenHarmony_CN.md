@@ -6,20 +6,42 @@
 
 ## 1. 安装与使用
 
-### 1.1 安装
+### 1.1 安装方式
 
-在项目根目录的 `pubspec.yaml` 中添加依赖：
+进入到工程目录并在 pubspec.yaml 中添加以下依赖：
 
+<!-- tabs:start -->
+
+#### pubspec.yaml
+
+```yaml
 ...
 
 dependencies:
-  flutter_nfc_kit:
+  flutter_iot_wifi:
     git:
       url: https://gitcode.com/OpenHarmony-Flutter/fluttertpc_flutter_nfc_kit.git
+      # 3.6.0-ohos.1.0.0-beta.1
+      ref: TAG  # 请根据下方TAG版本对应表选择TAG
 
 ...
+```
 
-然后执行 `flutter pub get`。
+执行命令
+
+```bash
+flutter pub get
+```
+
+### TAG 版本对应表
+
+| Flutter 框架版本  | TAG                     | 分支     |
+|---------------|-------------------------|--------|
+| 3.22          | 3.6.0-ohos.1.0.0-beta.1 | master |
+| 3.27          | 3.6.0-ohos.1.0.0-beta.1 | master |
+| 3.35          | 3.6.0-ohos.1.0.0-beta.1 | master |
+
+<!-- tabs:end -->
 
 ### 1.2 OHOS 配置
 
