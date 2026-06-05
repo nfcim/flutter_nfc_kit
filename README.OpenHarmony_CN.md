@@ -20,7 +20,7 @@
 dependencies:
   flutter_iot_wifi:
     git:
-      url: https://gitcode.com/OpenHarmony-Flutter/fluttertpc_flutter_nfc_kit.git
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_flutter_nfc_kit.git
       # 3.6.0-ohos.1.0.0-beta.1
       ref: TAG  # 请根据下方TAG版本对应表选择TAG
 

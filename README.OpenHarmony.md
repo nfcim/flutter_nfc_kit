@@ -20,7 +20,7 @@ Enter the project directory and add the following dependency to pubspec.yaml:
 dependencies:
   flutter_nfc_kit:
     git:
-      url: https://gitcode.com/OpenHarmony-Flutter/fluttertpc_flutter_nfc_kit.git
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_flutter_nfc_kit.git
       # ref: 3.6.0-ohos.1.0.0-beta.1
       ref: TAG   # Please select the TAG to the TAG Version Mapping
 ...
