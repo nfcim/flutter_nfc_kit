@@ -9,6 +9,7 @@ import 'package:logging/logging.dart';
 import 'package:ndef/ndef.dart' as ndef;
 import 'package:ndef/utilities.dart';
 
+import 'mifare_test_page.dart';
 import 'ndef_record/raw_record_setting.dart';
 import 'ndef_record/text_record_setting.dart';
 import 'ndef_record/uri_record_setting.dart';
@@ -50,7 +51,7 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
       _platformVersion = 'Web';
     }
     initPlatformState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _records = [];
     FlutterNfcKit.tagStream.listen((tag) {
       setState(() {
@@ -90,6 +91,7 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
               tabs: <Widget>[
                 Tab(text: 'Read'),
                 Tab(text: 'Write'),
+                Tab(text: 'Mifare Test'),
               ],
               controller: _tabController,
             )),
@@ -315,7 +317,9 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
                                 ))),
                   ),
                 ]),
-          )
+          ),
+          // Mifare Classic 鸿蒙端读写功能测试页
+          const MifareTestPage(),
         ]),
       ),
     );
