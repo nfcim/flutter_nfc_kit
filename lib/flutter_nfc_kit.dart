@@ -282,7 +282,7 @@ class FlutterNfcKit {
 
   /// Stream of NFC tag events. Each event is a [NFCTag] object.
   ///
-  /// This is only supported on Android.
+  /// This is supported on Android and ohos.
   /// On other platforms, this stream will always be empty.
   static Stream<NFCTag> get tagStream {
     return _tagEventChannel.receiveBroadcastStream().map((dynamic event) {
@@ -381,7 +381,7 @@ class FlutterNfcKit {
     });
   }
 
-  /// Read NDEF records (in decoded format, Android & iOS only).
+  /// Read NDEF records (in decoded format, Android, iOS and ohos).
   ///
   /// There must be a valid session when invoking.
   /// [cached] only works on Android, allowing cached read (may obtain stale data).
@@ -393,7 +393,7 @@ class FlutterNfcKit {
         .toList();
   }
 
-  /// Read NDEF records (in raw data, Android & iOS only).
+  /// Read NDEF records (in raw data, Android, iOS and ohos).
   ///
   /// There must be a valid session when invoking.
   /// [cached] only works on Android, allowing cached read (may obtain stale data).
@@ -407,7 +407,7 @@ class FlutterNfcKit {
         .toList();
   }
 
-  /// Write NDEF records (in decoded format, Android & iOS only).
+  /// Write NDEF records (in decoded format, Android, iOS and ohos).
   ///
   /// There must be a valid session when invoking.
   /// [cached] only works on Android, allowing cached read (may obtain stale data).
@@ -417,7 +417,7 @@ class FlutterNfcKit {
     return await writeNDEFRawRecords(message.map((r) => r.toRaw()).toList());
   }
 
-  /// Write NDEF records (in raw data, Android & iOS only).
+  /// Write NDEF records (in raw data, Android, iOS and ohos).
   ///
   /// There must be a valid session when invoking.
   /// [message] is a list of NDEFRawRecord.
@@ -455,14 +455,14 @@ class FlutterNfcKit {
     }
   }
 
-  /// Make the NDEF tag readonly (i.e. lock the NDEF tag, Android & iOS only).
+  /// Make the NDEF tag readonly (i.e. lock the NDEF tag, Android, iOS and ohos).
   ///
   /// **WARNING: IT CANNOT BE UNDONE!**
   static Future<void> makeNdefReadOnly() async {
     return await _channel.invokeMethod('makeNdefReadOnly');
   }
 
-  /// Authenticate against a sector of MIFARE Classic tag (Android only).
+  /// Authenticate against a sector of MIFARE Classic tag (Android and ohos).
   ///
   /// Either one of [keyA] or [keyB] must be provided.
   /// If both are provided, [keyA] will be used.
@@ -476,7 +476,7 @@ class FlutterNfcKit {
   }
 
   /// Read one unit of data (specified below) from:
-  /// * MIFARE Classic / Ultralight tag: one 16B block / page (Android only)
+  /// * MIFARE Classic / Ultralight tag: one 16B block / page (Android and ohos)
   /// * ISO 15693 tag: one 4B block (iOS only)
   ///
   /// There must be a valid session when invoking.
@@ -496,8 +496,8 @@ class FlutterNfcKit {
   }
 
   /// Write one unit of data (specified below) to:
-  /// * MIFARE Classic tag: one 16B block (Android only)
-  /// * MIFARE Ultralight tag: one 4B page (Android only)
+  /// * MIFARE Classic tag: one 16B block (Android and ohos)
+  /// * MIFARE Ultralight tag: one 4B page (Android and ohos)
   /// * ISO 15693 tag: one 4B block (iOS only)
   ///
   /// There must be a valid session when invoking.
@@ -516,7 +516,7 @@ class FlutterNfcKit {
     });
   }
 
-  /// Read one sector from MIFARE Classic tag (Android Only)
+  /// Read one sector from MIFARE Classic tag (Android and ohos)
   ///
   /// There must be a valid session when invoking.
   /// [index] refers to the sector index.

@@ -28,15 +28,18 @@
             ],
             "actions": [
               "action.system.home",
-              "ohos.nfc.tag.action.TAG_FOUND",
+              "ohos.nfc.tag.action.TAG_FOUND"
             ],
             "uris": [
-              {
-                "type":"tag-tech/NfcA"
-              },
-              {
-                "type":"tag-tech/IsoDep"
-              }
+              {"type": "tag-tech/NfcA"},
+              {"type": "tag-tech/NfcB"},
+              {"type": "tag-tech/NfcF"},
+              {"type": "tag-tech/NfcV"},
+              {"type": "tag-tech/IsoDep"},
+              {"type": "tag-tech/Ndef"},
+              {"type": "tag-tech/MifareClassic"},
+              {"type": "tag-tech/MifareUL"},
+              {"type": "tag-tech/NdefFormatable"}
             ]
           }
         ]
