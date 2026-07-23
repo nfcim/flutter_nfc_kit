@@ -467,3 +467,5 @@ class TestApduCommands {
   static final Uint8List successResponseBytes = Uint8List.fromList([0x90, 0x00]);
   static final Uint8List fileNotFoundResponseBytes = Uint8List.fromList([0x6A, 0x82]);
 }
+
+void main() {}
