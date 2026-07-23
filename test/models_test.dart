@@ -61,6 +61,8 @@ void main() {
       expect(tag.ndefCanMakeReadOnly, false);
       expect(tag.mifareInfo, null);
     });
+
+    test('should convert NFCTag to JSON', () {
       final tag = NFCTag(
         NFCTagType.mifare_classic,
         "04:12:34:56",
@@ -91,9 +93,10 @@ void main() {
       expect(json['atqa'], "0400");
       expect(json['sak'], "08");
       expect(json['ndefAvailable'], false);
-      expect(json['mifareInfo'], isA<Map<String, dynamic>>());
-      expect(json['mifareInfo']['type'], "MIFARE_CLASSIC_1K");
-      expect(json['mifareInfo']['blockCount'], 64);
+      expect(json['mifareInfo'], isA<MifareInfo>());
+      final mifareInfo = json['mifareInfo'] as MifareInfo;
+      expect(mifareInfo.type, "MIFARE_CLASSIC_1K");
+      expect(mifareInfo.blockCount, 64);
     });
 
     test('should handle NFCTag with MIFARE info', () {
