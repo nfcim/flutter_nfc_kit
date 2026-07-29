@@ -27,6 +27,20 @@ class MyApp extends StatefulWidget {
   State createState() => _MyAppState();
 }
 
+class DebounceUtil {
+  static DateTime? _lastClickTime;
+
+  static bool isFastClick({int intervalMilliseconds = 1000}) {
+    DateTime now = DateTime.now();
+    if (_lastClickTime != null &&
+        now.difference(_lastClickTime!).inMilliseconds < intervalMilliseconds) {
+      return true; // 是快速点击
+    }
+    _lastClickTime = now;
+    return false;
+  }
+}
+
 class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
   String _platformVersion = '';
   NFCAvailability _availability = NFCAvailability.not_supported;
@@ -107,6 +121,7 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
                 const SizedBox(height: 10),
                 ElevatedButton(
                   onPressed: () async {
+                    if (DebounceUtil.isFastClick()) return;
                     try {
                       NFCTag tag = await FlutterNfcKit.poll();
                       setState(() {
