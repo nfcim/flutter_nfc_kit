@@ -21,7 +21,7 @@ dependencies:
   flutter_iot_wifi:
     git:
       url: https://gitcode.com/CPF-Flutter/fluttertpc_flutter_nfc_kit.git
-      # 3.6.0-ohos.1.0.0
+      # 3.6.0-ohos-1.0.0
       ref: TAG  # 请根据下方TAG版本对应表选择TAG
 
 ...
@@ -37,9 +37,9 @@ flutter pub get
 
 | Flutter 框架版本  | TAG                     | 分支     |
 |---------------|-------------------------|--------|
-| 3.22          | 3.6.0-ohos.1.0.0 | master |
-| 3.27          | 3.6.0-ohos.1.0.0 | master |
-| 3.35          | 3.6.0-ohos.1.0.0 | master |
+| 3.22          | 3.6.0-ohos-1.0.0 | master |
+| 3.27          | 3.6.0-ohos-1.0.0 | master |
+| 3.35          | 3.6.0-ohos-1.0.0 | master |
 
 <!-- tabs:end -->
 

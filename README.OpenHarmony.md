@@ -21,7 +21,7 @@ dependencies:
   flutter_nfc_kit:
     git:
       url: https://gitcode.com/CPF-Flutter/fluttertpc_flutter_nfc_kit.git
-      # ref: 3.6.0-ohos.1.0.0
+      # ref: 3.6.0-ohos-1.0.0
       ref: TAG   # Please select the TAG to the TAG Version Mapping
 ...
 ```
@@ -36,9 +36,9 @@ flutter pub get
 
 | Flutter Framework Version | TAG                     | Branch  |
 |---------------------------|-------------------------|---------|
-| 3.22                      | 3.6.0-ohos.1.0.0 | master  |
-| 3.27                      | 3.6.0-ohos.1.0.0 | master  |
-| 3.35                      | 3.6.0-ohos.1.0.0 | master  |
+| 3.22                      | 3.6.0-ohos-1.0.0 | master  |
+| 3.27                      | 3.6.0-ohos-1.0.0 | master  |
+| 3.35                      | 3.6.0-ohos-1.0.0 | master  |
 
 <!-- tabs:end -->
 
