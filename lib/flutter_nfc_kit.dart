@@ -286,9 +286,7 @@ class FlutterNfcKit {
   /// On other platforms, this stream will always be empty.
   static Stream<NFCTag> get tagStream {
     return _tagEventChannel.receiveBroadcastStream().map((dynamic event) {
-      print('renwei event = ${event}');
       final Map<String, dynamic> json = jsonDecode(event as String);
-      print('renwei event11 = ${event}');
       return NFCTag.fromJson(json);
     });
   }
@@ -422,7 +420,6 @@ class FlutterNfcKit {
   /// There must be a valid session when invoking.
   /// [message] is a list of NDEFRawRecord.
   static Future<void> writeNDEFRawRecords(List<NDEFRawRecord> message) async {
-    print("renwei data"+message.toString());
     var data = jsonEncode(message);
     return await _channel.invokeMethod('writeNDEF', {'data': data});
   }

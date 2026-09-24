@@ -70,7 +70,6 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
     FlutterNfcKit.tagStream.listen((tag) {
       setState(() {
         _tag = tag;
-        print('renwei flutter tag: ${_tag}');
       });
     });
   }
@@ -191,7 +190,6 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
                           if (_records!.isNotEmpty) {
                             try {
                               NFCTag tag = await FlutterNfcKit.poll();
-                              print("renwei poll");
                               setState(() {
                                 _tag = tag;
                               });
@@ -199,7 +197,6 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
                               if (tag.type == NFCTagType.mifare_ultralight ||
                                   tag.type == NFCTagType.mifare_classic ||
                                   tag.type == NFCTagType.iso15693 ) {
-                                print("renwei tag.type"+_records.toString());
                                 await FlutterNfcKit.writeNDEFRecords(_records!);
                                 setState(() {
                                   _writeResult = 'OK';
@@ -217,7 +214,6 @@ class _MyAppState extends State<MyApp> with SingleTickerProviderStateMixin {
                               print(stacktrace);
                             } finally {
                               await FlutterNfcKit.finish();
-                              print("renwei finish");
                             }
                           } else {
                             setState(() {
