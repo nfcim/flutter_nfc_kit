@@ -11,11 +11,15 @@ let package = Package(
     products: [
         .library(name: "flutter-nfc-kit", targets: ["flutter_nfc_kit"])
     ],
-    dependencies: [],
+    dependencies: [
+        .package(name: "FlutterFramework", path: "../FlutterFramework")
+    ],
     targets: [
         .target(
             name: "flutter_nfc_kit",
-            dependencies: [],
+            dependencies: [
+                .product(name: "FlutterFramework", package: "FlutterFramework")
+            ],
             resources: []
         )
     ]
