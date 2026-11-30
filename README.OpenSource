@@ -1,0 +1,11 @@
+[
+  {
+    "Name": "flutter_nfc_kit",
+    "License": "MIT License",
+    "License File": "LICENSE",
+    "Version Number": "3.6.0",
+    "Owner": "panjinling@huawei.com",
+    "Upstream URL": "https://github.com/nfcim/flutter_nfc_kit",
+    "Description": "Provide NFC functionality on Android, iOS & Web, including reading metadata, read & write NDEF records, and transceive layer 3 & 4 data with NFC tags / cards."
+  }
+]

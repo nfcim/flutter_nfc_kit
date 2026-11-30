@@ -18,10 +18,10 @@
 ...
 
 dependencies:
-  flutter_iot_wifi:
+  flutter_nfc_kit:
     git:
       url: https://gitcode.com/CPF-Flutter/fluttertpc_flutter_nfc_kit.git
-      # 3.6.0-ohos-1.0.0
+      # ref: 3.6.0-ohos-1.0.1
       ref: TAG  # 请根据下方TAG版本对应表选择TAG
 
 ...
@@ -37,9 +37,9 @@ flutter pub get
 
 | Flutter 框架版本  | TAG                     | 分支     |
 |---------------|-------------------------|--------|
-| 3.22          | 3.6.0-ohos-1.0.0 | master |
-| 3.27          | 3.6.0-ohos-1.0.0 | master |
-| 3.35          | 3.6.0-ohos-1.0.0 | master |
+| 3.22          | 3.6.0-ohos-1.0.1 | master |
+| 3.27          | 3.6.0-ohos-1.0.1 | master |
+| 3.35          | 3.6.0-ohos-1.0.1 | master |
 
 <!-- tabs:end -->
 
@@ -124,7 +124,81 @@ flutter pub get
 
 ### 1.4 使用示例
 
-使用案例详见 [example](example/lib/main.dart)，其中包含 MIFARE Classic 读写功能测试页，演示了 `poll()`、`authenticateSector()`、`readBlock()`、`writeBlock()`、`readSector()`、`finish()` 的完整流程。
+最小示例：检查可用性、轮询标签、读取 NDEF 记录并结束会话。
+
+```dart
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_nfc_kit/flutter_nfc_kit.dart';
+
+Future<void> readNdefTag() async {
+  // 1. Check whether the NFC reader is available
+  if (await FlutterNfcKit.nfcAvailability != NFCAvailability.available) {
+    debugPrint('NFC is not available');
+    return;
+  }
+
+  try {
+    // 2. Poll a tag; a session starts once a tag is found,
+    //    and an error with code 408 is thrown when no tag shows up in time
+    final NFCTag tag = await FlutterNfcKit.poll(
+      timeout: const Duration(seconds: 10),
+    );
+    debugPrint('Tag id: ${tag.id}, type: ${tag.type}');
+
+    // 3. Read NDEF records if the tag supports NDEF
+    if (tag.ndefAvailable == true) {
+      final records = await FlutterNfcKit.readNDEFRecords();
+      debugPrint('NDEF records: ${records.length}');
+    }
+  } on PlatformException catch (e) {
+    // Errors carry HTTP-like codes, e.g. 405 when the tag has no NDEF support
+    debugPrint('NFC error ${e.code}: ${e.message}');
+  } finally {
+    // 4. Always finish the session before the next poll
+    await FlutterNfcKit.finish();
+  }
+}
+```
+
+读写 MIFARE Classic 标签（仅 OHOS 与 android 支持）。需在 `poll()` 轮询到 MIFARE Classic 标签后的会话中执行：
+
+```dart
+Future<void> readWriteMifareClassic() async {
+  try {
+    // 1. Authenticate sector 1 with key A (6 bytes, as a hex string or Uint8List)
+    final bool ok = await FlutterNfcKit.authenticateSector(
+      1,
+      keyA: 'FFFFFFFFFFFF',
+    );
+    if (!ok) {
+      debugPrint('Authentication failed');
+      return;
+    }
+
+    // 2. Read one 16-byte block (block 4 is the first data block of sector 1)
+    final block = await FlutterNfcKit.readBlock(4);
+    debugPrint('Block 4: ${block.length} bytes');
+
+    // 3. Read the whole sector (4 blocks x 16 bytes for sector 1)
+    final sector = await FlutterNfcKit.readSector(1);
+    debugPrint('Sector 1: ${sector.length} bytes');
+
+    // 4. Write one block with a hex string (Uint8List is also accepted);
+    //    this overwrites the data stored in the block
+    await FlutterNfcKit.writeBlock<String>(
+      4,
+      '0102030405060708090A0B0C0D0E0F10',
+    );
+  } on PlatformException catch (e) {
+    debugPrint('NFC error ${e.code}: ${e.message}');
+  } finally {
+    await FlutterNfcKit.finish();
+  }
+}
+```
+
+完整应用详见 [example](example/lib/main.dart)，其中包含 MIFARE Classic 读写功能测试页，演示了 `poll()`、`authenticateSector()`、`readBlock()`、`writeBlock()`、`readSector()`、`finish()` 的完整流程。
 
 ## 2. 约束与限制
 
@@ -138,23 +212,28 @@ flutter pub get
 
 > **ohos 支持说明**：以下 API 在 OHOS 端均已适配（`setIosAlertMessage` 除外，仅用于兼容性）。MIFARE Classic / Ultralight 相关读写 API 已修复数据报错问题（通过缓存 tag technology 对象避免 native handle 失效）。
 
-> "ohos Support" 列为 yes 表示 OHOS 支持；no 表示不支持；partially 表示部分支持。
+> [!TIP]
+> "android 支持"、"iOS 支持"、"ohos 支持" 列：yes 表示支持；no 表示不支持；partially 表示部分支持。
+>
+> `readBlock` / `writeBlock`：android 仅支持 MIFARE Classic / Ultralight 标签，iOS 仅支持 ISO 15693 标签。
+>
+> android 上使用 `tagStream` 时，需要宿主 Activity 通过 `FlutterNfcKitPlugin.handleTag` 转发发现的标签（见[示例 MainActivity](example/android/app/src/main/kotlin/im/nfc/flutter_nfc_kit/example/MainActivity.kt)）。iOS 上对 ISO 15693 标签执行 `transceive` 需要 iOS 14 及以上版本。
 
-| Name | Description | Type | Input | Output | ohos Support |
-|---|---|---|---|---|---|
-| nfcAvailability | 检查NFC功能是否可用 | Getter | void | Future<NFCAvailability> | yes |
-| tagStream | NFC标签事件流 | Stream | void | Stream<NFCTag> | yes |
-| poll | 轮询扫描NFC标签 | function | 可选配置 | Future<NFCTag> | yes |
-| finish | 结束NFC操作并清理资源 | function | void | Future<void> | yes |
-| transceive | 执行NFC数据透传操作 | function | String/Uint8List | Future<String> | yes |
-| readNDEFRecords | 读取NFC标签上的NDEF数据 | function | void | Future<List<NDEFRecord>> | yes |
-| writeNDEFRecords | 向NFC标签写入NDEF数据 | function | List<NDEFRecord> | Future<void> | yes |
-| makeNdefReadOnly | 将NFC标签设置为只读模式 | function | void | Future<void> | yes |
-| authenticateSector | 对MIFARE Classic标签的扇区进行认证 | function | int, 可选密钥 | Future<bool> | yes |
-| readBlock | 读取MIFARE标签的指定块数据 | function | int | Future<Uint8List> | yes |
-| readSector | 读取MIFARE Classic标签的整个扇区数据 | function | int | Future<Uint8List> | yes |
-| writeBlock | 向MIFARE标签的指定块写入数据 | function | int, 数据 | Future<void> | yes |
-| setIosAlertMessage | 设置iOS提示信息（仅用于兼容性，无实际功能） | function | String | Future<void> | no |
+| 名称 | 描述 | 类型 | 输入 | 输出 | android 支持 | iOS 支持 | ohos 支持 |
+|---|---|---|---|---|---|---|---|
+| nfcAvailability | 检查NFC功能是否可用 | Getter | void | Future<NFCAvailability> | yes | yes | yes |
+| tagStream | NFC标签事件流 | Stream | void | Stream<NFCTag> | yes | no | yes |
+| poll | 轮询扫描NFC标签 | function | 可选配置 | Future<NFCTag> | yes | yes | yes |
+| finish | 结束NFC操作并清理资源 | function | void | Future<void> | yes | yes | yes |
+| transceive | 执行NFC数据透传操作 | function | String/Uint8List | Future<String> | yes | yes | yes |
+| readNDEFRecords | 读取NFC标签上的NDEF数据 | function | void | Future<List<NDEFRecord>> | yes | yes | yes |
+| writeNDEFRecords | 向NFC标签写入NDEF数据 | function | List<NDEFRecord> | Future<void> | yes | yes | yes |
+| makeNdefReadOnly | 将NFC标签设置为只读模式 | function | void | Future<void> | yes | yes | yes |
+| authenticateSector | 对MIFARE Classic标签的扇区进行认证 | function | int, 可选密钥 | Future<bool> | yes | no | yes |
+| readBlock | 读取MIFARE标签的指定块数据 | function | int | Future<Uint8List> | partially | partially | yes |
+| readSector | 读取MIFARE Classic标签的整个扇区数据 | function | int | Future<Uint8List> | yes | no | yes |
+| writeBlock | 向MIFARE标签的指定块写入数据 | function | int, 数据 | Future<void> | partially | partially | yes |
+| setIosAlertMessage | 设置iOS提示信息（仅用于兼容性，无实际功能） | function | String | Future<void> | no | yes | no |
 
 ## 4. 开源协议
 
