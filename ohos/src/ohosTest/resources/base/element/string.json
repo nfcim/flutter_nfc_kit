@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_test_desc",
+      "value": "flutter nfc kit test module"
+    },
+    {
+      "name": "TestAbility_desc",
+      "value": "flutter nfc kit test ability"
+    },
+    {
+      "name": "TestAbility_label",
+      "value": "nfckit_test"
+    }
+  ]
+}

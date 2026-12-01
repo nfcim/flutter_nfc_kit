@@ -310,30 +310,29 @@ void main() {
         ndef.TypeNameFormat.nfcWellKnown,
       );
 
-      // Skip the conversion test due to payload format issues
-      // final ndefRecord = NDEFRecordConvert.fromRaw(rawRecord);
-      // expect(ndefRecord.tnf, ndef.TypeNameFormat.nfcWellKnown);
-      // expect(ndefRecord.type, [0x54]); // Text record type
-      
-      // Test the raw record properties instead
-      expect(rawRecord.typeNameFormat, ndef.TypeNameFormat.nfcWellKnown);
-      expect(rawRecord.type, "54"); // Text record type
+      final ndefRecord = NDEFRecordConvert.fromRaw(rawRecord);
+
+      expect(ndefRecord, isA<ndef.TextRecord>());
+      final textRecord = ndefRecord as ndef.TextRecord;
+      expect(textRecord.tnf, ndef.TypeNameFormat.nfcWellKnown);
+      expect(textRecord.type, [0x54]); // Text record type
+      expect(textRecord.language, "en");
+      expect(textRecord.text, "Hello World");
     });
 
     test('should handle URI record conversion', () {
-      final uriRecord = ndef.UriRecord(content: "https://example.com");
+      final uriRecord = ndef.UriRecord.fromString("https://example.com");
       final rawRecord = uriRecord.toRaw();
 
       expect(rawRecord.typeNameFormat, ndef.TypeNameFormat.nfcWellKnown);
       expect(rawRecord.type, "55"); // URI record type
 
-      // Skip the conversion test due to payload format issues
-      // final converted = NDEFRecordConvert.fromRaw(rawRecord);
-      // expect(converted.tnf, ndef.TypeNameFormat.nfcWellKnown);
-      
-      // Test the raw record properties instead
-      expect(rawRecord.typeNameFormat, ndef.TypeNameFormat.nfcWellKnown);
-      expect(rawRecord.type, "55"); // URI record type
+      final converted = NDEFRecordConvert.fromRaw(rawRecord);
+
+      expect(converted, isA<ndef.UriRecord>());
+      expect((converted as ndef.UriRecord).iriString, "https://example.com");
+      // the decoded record encodes back to the same raw payload
+      expect(converted.toRaw().payload, rawRecord.payload);
     });
   });
 
