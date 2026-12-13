@@ -29,6 +29,27 @@ import { tag } from '@kit.ConnectivityKit';
 import { UIAbility, Want, AbilityConstant, bundleManager, ApplicationStateChangeCallback, common } from '@kit.AbilityKit';
 import { nfcController } from '@kit.ConnectivityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+
+/** 日志域与标签：插件日志统一走 hilog，便于按级别过滤 */
+const LOG_DOMAIN: number = 0x0000;
+const LOG_TAG: string = 'FlutterNfcKit';
+
+/** 调试日志：仅在 DEBUG 级别开启时输出，发布版本默认不打印 */
+function logDebug(...args: Object[]): void {
+  if (hilog.isLoggable(LOG_DOMAIN, LOG_TAG, hilog.LogLevel.DEBUG)) {
+    hilog.debug(LOG_DOMAIN, LOG_TAG, '%{public}s', args.join(' '));
+  }
+}
+
+/** 警告日志 */
+function logWarn(...args: Object[]): void {
+  hilog.warn(LOG_DOMAIN, LOG_TAG, '%{public}s', args.join(' '));
+}
+
+/** 错误日志 */
+function logError(...args: Object[]): void {
+  hilog.error(LOG_DOMAIN, LOG_TAG, '%{public}s', args.join(' '));
+}
 import { AsyncCallback } from '@kit.BasicServicesKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import json from '@ohos.util.json';
@@ -120,18 +141,17 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       // 仅在readerMode正在轮询时忽略后台分发（避免前台轮询和后台Intent同时处理同一标签）
       // App在前台但不在轮询时（如通过NFC Intent跳转到前台的场景），仍需处理标签
       if (this.isForeground && this.sessionState === NfcSessionState.POLLING) {
-        console.log('handleTag: App in foreground with active polling, ignoring background dispatch (readerMode will handle)');
+        logDebug('handleTag: App in foreground with active polling, ignoring background dispatch (readerMode will handle)');
         return;
       }
 
       // 检查标签是否有效
       if (!tag || !tag.technology || tag.technology.length === 0) {
-        console.warn('Invalid tag received, skipping processing');
+        logWarn('Invalid tag received, skipping processing');
         return;
       }
 
-      console.log('Processing background-dispatched tag with technologies:', tag.technology);
-      console.log('Tag UID:', tag.uid);
+      logDebug('Processing background-dispatched tag with technologies:', tag.technology);
 
       // 将真实NFC标签保存到this.TagInfo中
       this.TagInfo = tag;
@@ -139,32 +159,31 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
       // 如果正在进行轮询操作，立即触发标签检测处理
       if (this.sessionState === NfcSessionState.POLLING) {
-        console.log('Tag detected during active polling, processing immediately');
+        logDebug('Tag detected during active polling, processing immediately');
         this.handleTagDetected(tag);
       } else {
         // 没有正在进行轮询，解析标签并通过EventChannel发送给Flutter层
         // EventSink未就绪时缓存数据，等就绪后自动发送
-        console.log('Tag detected outside polling, sending to Flutter via EventChannel');
+        logDebug('Tag detected outside polling, sending to Flutter via EventChannel');
 
         try {
           let result = this.parseTag(tag);
-          console.log('Auto-detected tag result:', result);
 
           if (this.eventSink && this.isEventSinkReady) {
             this.eventSink.success(result);
-            console.log('Tag sent to Flutter layer via EventChannel');
+            logDebug('Tag sent to Flutter layer via EventChannel');
           } else {
             // EventSink尚未就绪，缓存标签数据等待后续发送
-            console.warn('EventSink not ready, caching tag data for later delivery');
+            logWarn('EventSink not ready, caching tag data for later delivery');
             this.pendingTagData = result;
             this.retryPendingTagDelivery(3000);
           }
         } catch (parseError) {
-          console.error('Error parsing auto-detected tag:', parseError);
+          logError('Error parsing auto-detected tag:', parseError);
         }
       }
     } catch (e) {
-      console.error('Error handling tag:', e);
+      logError('Error handling tag:', e);
       // 发送错误信息给Flutter层
       if (this.eventSink) {
         this.eventSink.error('TAG_HANDLING_ERROR', 'Failed to handle tag', e);
@@ -196,7 +215,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private transitionTo(newState: NfcSessionState, cancelPending: boolean = false): void {
     const oldState = this.sessionState;
-    console.log(`NfcSession: transition ${NfcSessionState[oldState]} → ${NfcSessionState[newState]}${cancelPending ? ' (cancel pending)' : ''}`);
+    logDebug(`NfcSession: transition ${NfcSessionState[oldState]} → ${NfcSessionState[newState]}${cancelPending ? ' (cancel pending)' : ''}`);
 
     // 取消所有pending的异步result（finish/超时/detach场景）
     if (cancelPending) {
@@ -235,7 +254,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         this.clearNfcStateListener();
         // CLEANUP完成后自动转到IDLE
         this.sessionState = NfcSessionState.IDLE;
-        console.log('NfcSession: cleanup completed, now IDLE');
+        logDebug('NfcSession: cleanup completed, now IDLE');
         return; // 直接返回，不再设置下面的sessionState
     }
 
@@ -245,7 +264,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
   /** 取消所有pending的AsyncMethodResult */
   private cancelAllPendingResults(reason: string): void {
     if (this.pendingResults.size > 0) {
-      console.log(`Cancelling ${this.pendingResults.size} pending AsyncMethodResults: ${reason}`);
+      logDebug(`Cancelling ${this.pendingResults.size} pending AsyncMethodResults: ${reason}`);
       for (const ar of this.pendingResults) {
         ar.cancel(reason);
       }
@@ -261,7 +280,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       try {
         nfcController.off('nfcStateChange', this.nfcStateChangeCallback);
       } catch (e) {
-        console.warn('Failed to remove NFC state change listener:', e);
+        logWarn('Failed to remove NFC state change listener:', e);
       }
       this.nfcStateChangeCallback = null;
     }
@@ -272,7 +291,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
     if (this.pollingTimeoutId !== null) {
       clearTimeout(this.pollingTimeoutId);
       this.pollingTimeoutId = null;
-      console.log('Polling timeout timer cancelled');
+      logDebug('Polling timeout timer cancelled');
     }
   }
 
@@ -294,7 +313,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       try {
         nfcController.off('nfcStateChange', this.nfcStateChangeCallback);
       } catch (e) {
-        console.warn('Failed to remove NFC state listener:', e);
+        logWarn('Failed to remove NFC state listener:', e);
       }
       this.nfcStateChangeCallback = null;
     }
@@ -318,7 +337,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
   onAttachedToAbility(binding: AbilityPluginBinding): void {
     this.ability = binding.getAbility();
-    console.log("FlutterNfcKitPlugin attached to ability");
+    logDebug("FlutterNfcKitPlugin attached to ability");
 
     // 注册ApplicationContext生命周期监听（poll-only模式，与Android保持一致）
     // readerMode仅在poll时注册（类似Android的enableReaderMode），不在前台自动注册
@@ -328,19 +347,19 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       if (this.ability) {
         this.appStateChangeCallback = {
           onApplicationForeground: () => {
-            console.log('NFC plugin: App foreground detected via applicationStateChange');
+            logDebug('NFC plugin: App foreground detected via applicationStateChange');
             this.isForeground = true;
             // 前台时取消待执行的后台注销延迟（debounce机制的关键部分）
             // 如果App在延迟注销窗口内返回前台，取消注销保持readerMode注册状态
             if (this.backgroundUnregisterTimerId !== null) {
               clearTimeout(this.backgroundUnregisterTimerId);
               this.backgroundUnregisterTimerId = null;
-              console.log('NFC plugin: cancelled pending background unregister on foreground');
+              logDebug('NFC plugin: cancelled pending background unregister on foreground');
             }
             // poll-only模式：readerMode不在前台自动注册，仅在poll()时注册（与Android一致）
           },
           onApplicationBackground: () => {
-            console.log('NFC plugin: App background detected via applicationStateChange');
+            logDebug('NFC plugin: App background detected via applicationStateChange');
             this.isForeground = false;
             // 后台延迟注销readerMode（debounce机制：防止前后台快速切换时注册/注销竞态）
             // 如果App在延迟窗口内返回前台（如用户拉通知栏后立即返回），
@@ -350,23 +369,23 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
               this.backgroundUnregisterTimerId = null;
             }
             this.backgroundUnregisterTimerId = setTimeout(() => {
-              console.log('NFC plugin: executing delayed background readerMode unregister');
+              logDebug('NFC plugin: executing delayed background readerMode unregister');
               this.unregisterReaderMode();
               this.backgroundUnregisterTimerId = null;
             }, FlutterNfcKitPlugin.BACKGROUND_UNREGISTER_DELAY);
-            console.log(`NFC plugin: background unregister delayed for ${FlutterNfcKitPlugin.BACKGROUND_UNREGISTER_DELAY}ms`);
+            logDebug(`NFC plugin: background unregister delayed for ${FlutterNfcKitPlugin.BACKGROUND_UNREGISTER_DELAY}ms`);
           }
         };
 
         const applicationContext = this.ability.context.getApplicationContext();
         applicationContext.on('applicationStateChange', this.appStateChangeCallback);
-        console.log('NFC plugin: applicationStateChange listener registered (poll-only mode, same as Android)');
+        logDebug('NFC plugin: applicationStateChange listener registered (poll-only mode, same as Android)');
 
         if (!this.nfcTagElementName) {
-          console.warn('ElementName not initialized from Want yet, attempting fallback initialization from Ability context');
+          logWarn('ElementName not initialized from Want yet, attempting fallback initialization from Ability context');
           this.tryInitElementNameFromAbilityContext();
         } else {
-          console.log(`ElementName already initialized: bundle=${this.nfcTagElementName.bundleName}, ability=${this.nfcTagElementName.abilityName}`);
+          logDebug(`ElementName already initialized: bundle=${this.nfcTagElementName.bundleName}, ability=${this.nfcTagElementName.abilityName}`);
         }
 
         // 同步当前App前台状态（applicationStateChange只在状态变化时回调，不报告当前状态）
@@ -376,10 +395,10 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         // 但onAttachedToAbility通常在App前台时调用（Flutter引擎初始化时App已可见），
         // 因此默认设置isForeground=true
         this.isForeground = true;
-        console.log('NFC plugin: isForeground initialized to true (onAttachedToAbility usually called when app is visible)');
+        logDebug('NFC plugin: isForeground initialized to true (onAttachedToAbility usually called when app is visible)');
       }
     } catch (e) {
-      console.error('Error in onAttachedToAbility:', e);
+      logError('Error in onAttachedToAbility:', e);
     }
   }
 
@@ -395,9 +414,9 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       elementName.abilityName = want.abilityName ?? '';
       elementName.moduleName = want.moduleName ?? '';
       this.nfcTagElementName = elementName;
-      console.log(`ElementName initialized from want: bundle=${this.nfcTagElementName.bundleName}, ability=${this.nfcTagElementName.abilityName}`);
+      logDebug(`ElementName initialized from want: bundle=${this.nfcTagElementName.bundleName}, ability=${this.nfcTagElementName.abilityName}`);
     } catch (e) {
-      console.error('Error initializing ElementName from want:', e);
+      logError('Error initializing ElementName from want:', e);
     }
   }
 
@@ -415,19 +434,19 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private tryInitElementNameFromAbilityContext(): void {
     if (this.nfcTagElementName != null) {
-      console.log('tryInitElementNameFromAbilityContext: ElementName already initialized, skipping fallback');
+      logDebug('tryInitElementNameFromAbilityContext: ElementName already initialized, skipping fallback');
       return;
     }
 
     if (this.ability == null) {
-      console.error('tryInitElementNameFromAbilityContext: ability is null, cannot fallback');
+      logError('tryInitElementNameFromAbilityContext: ability is null, cannot fallback');
       return;
     }
 
     try {
       const context = this.ability.context;
       if (context == null) {
-        console.error('tryInitElementNameFromAbilityContext: ability context is null');
+        logError('tryInitElementNameFromAbilityContext: ability context is null');
         return;
       }
 
@@ -444,14 +463,14 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
       // 验证关键字段是否有效
       if (elementName.bundleName === '' && elementName.abilityName === '') {
-        console.error('tryInitElementNameFromAbilityContext: extracted bundleName and abilityName are both empty, fallback failed');
+        logError('tryInitElementNameFromAbilityContext: extracted bundleName and abilityName are both empty, fallback failed');
         return;
       }
 
       this.nfcTagElementName = elementName;
-      console.log(`ElementName initialized from Ability context fallback: bundle=${this.nfcTagElementName.bundleName}, ability=${this.nfcTagElementName.abilityName}, module=${this.nfcTagElementName.moduleName}`);
+      logDebug(`ElementName initialized from Ability context fallback: bundle=${this.nfcTagElementName.bundleName}, ability=${this.nfcTagElementName.abilityName}, module=${this.nfcTagElementName.moduleName}`);
     } catch (e) {
-      console.error('tryInitElementNameFromAbilityContext error:', e);
+      logError('tryInitElementNameFromAbilityContext error:', e);
     }
   }
 
@@ -470,7 +489,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
   public registerReaderMode(discTech: number[]): void {
     // 防重入：如果正在注册/注销过程中，跳过本次调用避免时序混乱
     if (this.isRegisteringOrUnregistering) {
-      console.warn('registerReaderMode: operation in progress, skipping to avoid timing conflict');
+      logWarn('registerReaderMode: operation in progress, skipping to avoid timing conflict');
       return;
     }
 
@@ -479,23 +498,23 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
       // 检查elementName是否已设置
       if (this.nfcTagElementName == null) {
-        console.error('registerReaderMode: nfcTagElementName is null, cannot register');
+        logError('registerReaderMode: nfcTagElementName is null, cannot register');
         // 尝试从Ability context回退初始化ElementName（风险3修复）
         this.tryInitElementNameFromAbilityContext();
         if (this.nfcTagElementName == null) {
           this.isRegisteringOrUnregistering = false;
           return;
         }
-        console.log('registerReaderMode: ElementName initialized from fallback, retrying registration');
+        logDebug('registerReaderMode: ElementName initialized from fallback, retrying registration');
       }
 
       // 如果已经注册，先取消再重新注册（Ability可能传入不同的discTech列表）
       if (this.foregroundRegister) {
         try {
           tag.off('readerMode', this.nfcTagElementName);
-          console.log('registerReaderMode: previous registration cancelled');
+          logDebug('registerReaderMode: previous registration cancelled');
         } catch (offError) {
-          console.warn(`registerReaderMode: tag.off failed: ${offError}`);
+          logWarn(`registerReaderMode: tag.off failed: ${offError}`);
           // off失败时重置注册状态，避免下次注册时误以为已注册而再次off
           this.foregroundRegister = false;
         }
@@ -505,7 +524,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       this.readerModeCallback = (error: BusinessError, tagInfo: tag.TagInfo) => {
         try {
           if (error) {
-            console.error(`readerMode callback error: ${error.code} - ${error.message}`);
+            logError(`readerMode callback error: ${error.code} - ${error.message}`);
             if (this.sessionState === NfcSessionState.POLLING) {
               this.handlePollingError('500', `readerMode error: ${error.message}`, `${error.code}`);
             }
@@ -514,29 +533,29 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
           // 验证标签有效性
           if (!tagInfo || !tagInfo.uid) {
-            console.error('readerModeCb: tagInfo or uid is invalid');
+            logError('readerModeCb: tagInfo or uid is invalid');
             return;
           }
           if (!tagInfo.technology || tagInfo.technology.length === 0) {
-            console.error('readerModeCb: technology is invalid');
+            logError('readerModeCb: technology is invalid');
             return;
           }
 
-          console.log(`readerMode tag detected - UID: ${tagInfo.uid}, technologies: ${tagInfo.technology}`);
+          logDebug(`readerMode tag detected, technologies: ${tagInfo.technology}`);
           this.TagInfo = tagInfo;
           this.tagFromForegroundDispatch = true;
 
           // readerMode仅在poll时注册，所以标签到达必然在poll期间
           if (this.sessionState === NfcSessionState.POLLING) {
-            console.log('Tag detected via readerMode during active polling');
+            logDebug('Tag detected via readerMode during active polling');
             this.handleTagDetected(tagInfo);
             return;
           }
 
           // 理论上不应出现此场景（readerMode只在poll时注册），安全兜底直接忽略
-          console.warn('Tag detected via readerMode but no active poll - ignoring');
+          logWarn('Tag detected via readerMode but no active poll - ignoring');
         } catch (callbackError) {
-          console.error('Error in readerMode callback:', callbackError);
+          logError('Error in readerMode callback:', callbackError);
         }
       };
 
@@ -544,10 +563,10 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       tag.on('readerMode', this.nfcTagElementName, discTech, this.readerModeCallback);
       this.foregroundRegister = true;
       this.registeredDiscTech = discTech;
-      console.log(`readerMode registered successfully - discTech: ${discTech}`);
+      logDebug(`readerMode registered successfully - discTech: ${discTech}`);
 
     } catch (ex) {
-      console.error(`registerReaderMode error: ${ex}`);
+      logError(`registerReaderMode error: ${ex}`);
       // 注册失败时重置状态，避免下次调用时误判
       this.foregroundRegister = false;
     } finally {
@@ -564,7 +583,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
   public unregisterReaderMode(): void {
     // 防重入：如果正在注册过程中，跳过本次注销避免时序冲突
     if (this.isRegisteringOrUnregistering) {
-      console.warn('unregisterReaderMode: registration operation in progress, skipping to avoid timing conflict');
+      logWarn('unregisterReaderMode: registration operation in progress, skipping to avoid timing conflict');
       return;
     }
 
@@ -574,9 +593,9 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       if (this.foregroundRegister && this.nfcTagElementName != null) {
         try {
           tag.off('readerMode', this.nfcTagElementName);
-          console.log('readerMode unregistered successfully');
+          logDebug('readerMode unregistered successfully');
         } catch (offError) {
-          console.error(`unregisterReaderMode: tag.off failed: ${offError}`);
+          logError(`unregisterReaderMode: tag.off failed: ${offError}`);
           // off失败后仍重置foregroundRegister，避免下次误判为已注册
           // 系统可能已在内部注销，或ElementName不匹配导致off失败
         }
@@ -586,7 +605,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       this.readerModeCallback = null;
       this.registeredDiscTech = null;
     } catch (ex) {
-      console.error(`unregisterReaderMode error: ${ex}`);
+      logError(`unregisterReaderMode error: ${ex}`);
       // 异常时仍重置所有状态，避免残留状态影响后续操作
       this.foregroundRegister = false;
       this.tagFromForegroundDispatch = false;
@@ -599,7 +618,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
   onDetachedFromAbility(): void {
     // 状态机统一清理：cancelPending=true 取消所有未完成的异步result
-    console.log('onDetachedFromAbility: transitioning to IDLE with cancelPending');
+    logDebug('onDetachedFromAbility: transitioning to IDLE with cancelPending');
     this.transitionTo(NfcSessionState.IDLE, true);
 
     // 取消ApplicationContext生命周期监听
@@ -607,16 +626,16 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       if (this.ability && this.appStateChangeCallback) {
         const applicationContext = this.ability.context.getApplicationContext();
         applicationContext.off('applicationStateChange', this.appStateChangeCallback);
-        console.log('NFC plugin: applicationStateChange listener unregistered');
+        logDebug('NFC plugin: applicationStateChange listener unregistered');
       }
     } catch (e) {
-      console.error('Error unregistering applicationStateChange listener:', e);
+      logError('Error unregistering applicationStateChange listener:', e);
     }
     this.appStateChangeCallback = null;
     this.isForeground = false;
     this.ability = null;
 
-    console.log("FlutterNfcKitPlugin detached from ability and cleaned up");
+    logDebug("FlutterNfcKitPlugin detached from ability and cleaned up");
   }
 
   getUniqueClassName(): string {
@@ -635,7 +654,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         if (events != null) {
           self.eventSink = events;
           self.isEventSinkReady = true;
-          console.log('EventSink initialized successfully');
+          logDebug('EventSink initialized successfully');
 
           // 检查是否有缓存的NFC标签数据需要发送
           self.deliverPendingTagData();
@@ -644,14 +663,14 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       onCancel(args: ESObject) {
         self.eventSink = null;
         self.isEventSinkReady = false;
-        console.log('EventSink cancelled');
+        logDebug('EventSink cancelled');
       }
     })
   }
 
   onDetachedFromEngine(binding: FlutterPluginBinding): void {
     // 状态机统一清理：cancelPending=true 取消所有未完成的异步result
-    console.log('onDetachedFromEngine: transitioning to IDLE with cancelPending');
+    logDebug('onDetachedFromEngine: transitioning to IDLE with cancelPending');
     this.transitionTo(NfcSessionState.IDLE, true);
 
     this.isEventSinkReady = false;
@@ -665,7 +684,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       this.eventChannel.setStreamHandler(null)
     }
 
-    console.log("FlutterNfcKitPlugin detached from engine and cleaned up");
+    logDebug("FlutterNfcKitPlugin detached from engine and cleaned up");
   }
 
   /**
@@ -682,7 +701,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       // 尝试获取技术对象
       return getter(tagInfo);
     } catch (e) {
-      console.error(`Error getting technology ${techType}:`, e);
+      logError(`Error getting technology ${techType}:`, e);
       return null;
     }
   }
@@ -692,7 +711,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
     // 需要在清理缓存前比较，因为清理缓存会删除旧TagInfo
     const newUid = this.arrayToHexString(tagInfo.uid);
     if (this.lastTagUid != null && this.lastTagUid !== newUid) {
-      console.log(`Tag changed detected: old UID=${this.lastTagUid}, new UID=${newUid}`);
+      logDebug('Tag changed detected');
       // 标签更换时，缓存的标签技术对象和认证信息一定已失效（旧标签已不在场）
       // 主动断开旧标签技术对象的连接（释放资源，防止残留连接干扰新标签）
       this.disconnectCachedTagTechnologies();
@@ -751,7 +770,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       const techList = tagInfo.technology;
       // 验证技术列表有效性
       if (!techList || techList.length === 0) {
-        console.warn('Tag has no supported technologies');
+        logWarn('Tag has no supported technologies');
         throw new Error('No supported NFC technologies found');
       }
 
@@ -774,7 +793,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
                     historicalBytes = this.arrayToHexString(histBytes);
                   }
                 } catch (e) {
-                  console.error("Error getting historical bytes:", e);
+                  logError("Error getting historical bytes:", e);
                 }
               }
             }
@@ -809,7 +828,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
                     "isEmulated": mifareClassicTag.isEmulatedTag()
                   };
                 } catch (e) {
-                  console.error("Error processing MIFARE Classic tag:", e);
+                  logError("Error processing MIFARE Classic tag:", e);
                 }
               }
             }
@@ -825,7 +844,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
                   const mifareType = mifareUltralightTag.getType();
                   mifareInfo = this.getMifareUltralightInfo(mifareType);
                 } catch (e) {
-                  console.error("Error processing MIFARE Ultralight tag:", e);
+                  logError("Error processing MIFARE Ultralight tag:", e);
                 }
               }
             }
@@ -834,7 +853,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
               type = "unknown";
             }
           } catch (e) {
-            console.error("Error processing NfcA tag:", e);
+            logError("Error processing NfcA tag:", e);
           }
         }
       }
@@ -858,7 +877,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
                     hiLayerResponse = this.arrayToHexString(hiResponse);
                   }
                 } catch (e) {
-                  console.error("Error getting hi-layer response:", e);
+                  logError("Error getting hi-layer response:", e);
                 }
               }
             } else {
@@ -866,7 +885,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
               standard = "ISO 14443-3 (Type B)";
             }
           } catch (e) {
-            console.error("Error processing NfcB tag:", e);
+            logError("Error processing NfcB tag:", e);
           }
         }
       }
@@ -885,7 +904,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
             }
             systemCode = this.arrayToHexString(nfcFTag.getSystemCode());
           } catch (e) {
-            console.error("Error processing NfcF tag:", e);
+            logError("Error processing NfcF tag:", e);
           }
         }
       }
@@ -898,7 +917,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
           try {
             dsfId = this.byteToHexString(nfcVTag.getDsfId());
           } catch (e) {
-            console.error("Error processing NfcV tag:", e);
+            logError("Error processing NfcV tag:", e);
           }
         }
       }
@@ -916,14 +935,14 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
             ndefCanMakeReadOnly = ndefTag.canSetReadOnly();
             ndefCapacity = ndefTag.getMaxTransmitSize();
           } catch (e) {
-            console.error("Error processing NDEF tag:", e);
+            logError("Error processing NDEF tag:", e);
             // NDEF获取失败时保持默认值，不影响其他功能
           }
         }
       }
 
     } catch (e) {
-      console.error("Error parsing tag:", e);
+      logError("Error parsing tag:", e);
     }
 
     // 构建返回的JSON对象
@@ -992,7 +1011,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       case tag.NfcForumType.MIFARE_CLASSIC:
         return "MIFARE Classic";
       default:
-        console.warn(`Unknown NFC Forum Type: ${nfcForumType}`);
+        logWarn(`Unknown NFC Forum Type: ${nfcForumType}`);
         return "Unknown";
     }
   }
@@ -1059,7 +1078,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         }
         return true;
       } catch (e) {
-        console.error("Error checking NDEF support:", e);
+        logError("Error checking NDEF support:", e);
         result.error("500", "Failed to check NDEF support", null);
         return false;
       }
@@ -1081,7 +1100,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         try {
           this.pollTag(result, timeout, technologies);
         } catch (ex) {
-          console.error("Poll error:", ex);
+          logError("Poll error:", ex);
           result.error("500", "Failed to execute Poll task", ex.message || ex.toString());
         }
         break;
@@ -1089,7 +1108,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         try {
           this.finishNfcOperations(result);
         } catch (ex) {
-          console.error("Close tag error:", ex);
+          logError("Close tag error:", ex);
           result.error("500", "Failed to execute Close tag task", ex.message || ex.toString());
         }
         break;
@@ -1114,13 +1133,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         const transceiveTimeout: number = call.argument("timeout") as number || 5000; // 默认5秒
 
         try {
-          console.log('Starting NFC transceive operation');
+          logDebug('Starting NFC transceive operation');
 
           // 执行NFC数据透传操作
           this.performNfcTransceive(data, transceiveTimeout, result);
 
         } catch (ex) {
-          console.error('Error in transceive setup:', ex);
+          logError('Error in transceive setup:', ex);
           result.error("500", "Failed to setup NFC transceive operation", ex.message || ex.toString());
         }
         break;
@@ -1136,13 +1155,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         const cached: boolean = call.argument("cached") as boolean || false;
 
         try {
-          console.log('Starting NDEF read operation, cached:', cached);
+          logDebug('Starting NDEF read operation, cached:', cached);
 
           // 执行NDEF读取操作
           this.performNdefRead(ndefTagForRead, cached, result);
 
         } catch (ex) {
-          console.error('Error in readNDEF setup:', ex);
+          logError('Error in readNDEF setup:', ex);
           result.error("500", "Failed to setup NDEF read operation", ex.message || ex.toString());
         }
         break;
@@ -1168,13 +1187,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         }
 
         try {
-          console.log('Starting NDEF write operation');
+          logDebug('Starting NDEF write operation');
 
           // 执行NDEF写入操作
           this.performNdefWrite(ndefTagForWrite, jsonData, result);
 
         } catch (ex) {
-          console.error('Error in writeNDEF setup:', ex);
+          logError('Error in writeNDEF setup:', ex);
           result.error("500", "Failed to setup NDEF write operation", ex.message || ex.toString());
         }
         break;
@@ -1194,13 +1213,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         }
 
         try {
-          console.log('Starting NDEF make read-only operation');
+          logDebug('Starting NDEF make read-only operation');
 
           // 执行NDEF设置只读操作
           this.performNdefMakeReadOnly(ndefTagForReadOnly, result);
 
         } catch (ex) {
-          console.error('Error in makeNdefReadOnly setup:', ex);
+          logError('Error in makeNdefReadOnly setup:', ex);
           result.error("500", "Failed to setup NDEF make read-only operation", ex.message || ex.toString());
         }
         break;
@@ -1241,13 +1260,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         }
 
         try {
-          console.log('Starting MIFARE Classic sector authentication');
+          logDebug('Starting MIFARE Classic sector authentication');
 
           // 执行MIFARE Classic扫区认证操作
           this.performMifareAuthentication(mifareClassicTag, index, keyA, keyB, result);
 
         } catch (ex) {
-          console.error('Error in authenticateSector setup:', ex);
+          logError('Error in authenticateSector setup:', ex);
           result.error("500", "Failed to setup MIFARE authentication", ex.message || ex.toString());
         }
         break;
@@ -1269,13 +1288,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         }
 
         try {
-          console.log(`Starting MIFARE block ${blockIndex} read operation`);
+          logDebug(`Starting MIFARE block ${blockIndex} read operation`);
 
           // 执行MIFARE块读取操作
           this.performMifareBlockRead(blockIndex, result);
 
         } catch (ex) {
-          console.error('Error in readBlock setup:', ex);
+          logError('Error in readBlock setup:', ex);
           result.error("500", "Failed to setup MIFARE block read operation", ex.message || ex.toString());
         }
         break;
@@ -1303,13 +1322,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         }
 
         try {
-          console.log(`Starting MIFARE Classic sector ${sectorIndex} read operation`);
+          logDebug(`Starting MIFARE Classic sector ${sectorIndex} read operation`);
 
           // 执行MIFARE Classic扇区读取操作
           this.performMifareSectorRead(sectorIndex, result);
 
         } catch (ex) {
-          console.error('Error in readSector setup:', ex);
+          logError('Error in readSector setup:', ex);
           result.error("500", "Failed to setup MIFARE sector read operation", ex.message || ex.toString());
         }
         break;
@@ -1337,13 +1356,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         }
 
         try {
-          console.log(`Starting MIFARE block ${writeBlockIndex} write operation`);
+          logDebug(`Starting MIFARE block ${writeBlockIndex} write operation`);
 
           // 执行MIFARE块写入操作
           this.performMifareBlockWrite(writeBlockIndex, writeData, result);
 
         } catch (ex) {
-          console.error('Error in writeBlock setup:', ex);
+          logError('Error in writeBlock setup:', ex);
           result.error("500", "Failed to setup MIFARE block write operation", ex.message || ex.toString());
         }
         break;
@@ -1361,7 +1380,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private performNdefWrite(ndefTag: tag.NdefTag, jsonData: string, result: MethodResult): void {
     try {
-      console.log('Performing NDEF write operation');
+      logDebug('Performing NDEF write operation');
 
       // 确保标签已建立连接（鸿蒙API要求）
       if (!this.ensureTagConnected(ndefTag, result)) {
@@ -1383,11 +1402,11 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         // 使用Promise处理异步操作
         ndefTag.writeNdef(ndefMessage)
           .then(() => {
-            console.log('NDEF message written successfully');
+            logDebug('NDEF message written successfully');
             result.success("");
           })
           .catch((error: ESObject) => {
-            console.error('NDEF write failed:', error);
+            logError('NDEF write failed:', error);
             const errorMessage = this.extractErrorMessage(error);
 
             // 根据错误类型返回相应的错误代码
@@ -1408,12 +1427,12 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
       } else {
         // 如果鸿蒙官方API未实现，返回错误
-        console.error('NDEF writeNdef method not available in HarmonyOS API');
+        logError('NDEF writeNdef method not available in HarmonyOS API');
         result.error("405", "NDEF write not supported on this platform", null);
       }
 
     } catch (ex) {
-      console.error('Error in performNdefWrite:', ex);
+      logError('Error in performNdefWrite:', ex);
       result.error("500", "Failed to perform NDEF write", ex.message || ex.toString());
     }
   }
@@ -1427,7 +1446,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private performNdefMakeReadOnly(ndefTag: tag.NdefTag, result: MethodResult): void {
     try {
-      console.log('Performing NDEF make read-only operation - WARNING: This cannot be undone!');
+      logDebug('Performing NDEF make read-only operation - WARNING: This cannot be undone!');
 
       // 确保标签已建立连接（鸿蒙API要求）
       if (!this.ensureTagConnected(ndefTag, result)) {
@@ -1439,11 +1458,11 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         // 使用Promise处理异步操作
         ndefTag.setReadOnly()
           .then(() => {
-            console.log('NDEF tag successfully set to read-only');
+            logDebug('NDEF tag successfully set to read-only');
             result.success("");
           })
           .catch((error: ESObject) => {
-            console.error('NDEF make read-only failed:', error);
+            logError('NDEF make read-only failed:', error);
             const errorMessage = this.extractErrorMessage(error);
 
             // 根据错误类型返回相应的错误代码
@@ -1464,12 +1483,12 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
       } else {
         // 如果鸿蒙官方API未实现，返回错误
-        console.error('NDEF setReadOnly method not available in HarmonyOS API');
+        logError('NDEF setReadOnly method not available in HarmonyOS API');
         result.error("405", "NDEF make read-only not supported on this platform", null);
       }
 
     } catch (ex) {
-      console.error('Error in performNdefMakeReadOnly:', ex);
+      logError('Error in performNdefMakeReadOnly:', ex);
       result.error("500", "Failed to perform NDEF make read-only", ex.message || ex.toString());
     }
   }
@@ -1484,13 +1503,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
   private getMifareClassicTag(invalidateCache: boolean = false): tag.MifareClassicTag | null {
     try {
       if (invalidateCache) {
-        console.log('Invalidating MIFARE Classic cache, rebuilding from TagInfo');
+        logDebug('Invalidating MIFARE Classic cache, rebuilding from TagInfo');
         this.mifareClassicTechnology = null;
         // 失效重建时同时清空认证缓存，因为新对象需要重新认证
         this.mifareAuthCache.clear();
       }
       if (this.mifareClassicTechnology != null) {
-        console.log('Using cached MifareClassic tag object');
+        logDebug('Using cached MifareClassic tag object');
         return this.mifareClassicTechnology;
       }
       if (this.TagInfo && this.TagInfo.technology.includes(tag.MIFARE_CLASSIC)) {
@@ -1499,7 +1518,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         return mifareTag;
       }
     } catch (e) {
-      console.error('Error getting MIFARE Classic tag:', e);
+      logError('Error getting MIFARE Classic tag:', e);
       // 创建失败时清除缓存，防止持有无效引用
       this.mifareClassicTechnology = null;
     }
@@ -1520,7 +1539,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       }
       return totalBlockCount;
     } catch (e) {
-      console.error('Error calculating total block count:', e);
+      logError('Error calculating total block count:', e);
       // 返回0表示无法计算，调用方应检查返回值有效性
       return 0;
     }
@@ -1536,11 +1555,11 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
   private getMifareUltralightTag(invalidateCache: boolean = false): tag.MifareUltralightTag | null {
     try {
       if (invalidateCache) {
-        console.log('Invalidating MIFARE Ultralight cache, rebuilding from TagInfo');
+        logDebug('Invalidating MIFARE Ultralight cache, rebuilding from TagInfo');
         this.mifareUltralightTechnology = null;
       }
       if (this.mifareUltralightTechnology != null) {
-        console.log('Using cached MifareUltralight tag object');
+        logDebug('Using cached MifareUltralight tag object');
         return this.mifareUltralightTechnology;
       }
       if (this.TagInfo && this.TagInfo.technology.includes(tag.MIFARE_ULTRALIGHT)) {
@@ -1549,7 +1568,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         return mifareTag;
       }
     } catch (e) {
-      console.error('Error getting MIFARE Ultralight tag:', e);
+      logError('Error getting MIFARE Ultralight tag:', e);
       // 创建失败时清除缓存，防止持有无效引用
       this.mifareUltralightTechnology = null;
     }
@@ -1566,11 +1585,11 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
   private getNdefTag(invalidateCache: boolean = false): tag.NdefTag | null {
     try {
       if (invalidateCache) {
-        console.log('Invalidating NDEF cache, rebuilding from TagInfo');
+        logDebug('Invalidating NDEF cache, rebuilding from TagInfo');
         this.ndefTechnology = null;
       }
       if (this.ndefTechnology != null) {
-        console.log('Using cached NDEF tag object');
+        logDebug('Using cached NDEF tag object');
         return this.ndefTechnology;
       }
       if (this.TagInfo && this.TagInfo.technology.includes(tag.NDEF)) {
@@ -1579,7 +1598,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         return ndefTag;
       }
     } catch (e) {
-      console.error('Error getting NDEF tag:', e);
+      logError('Error getting NDEF tag:', e);
       // 创建失败时清除缓存，防止持有无效引用
       this.ndefTechnology = null;
     }
@@ -1599,7 +1618,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
     this.mifareClassicTechnology = null;
     this.mifareUltralightTechnology = null;
     this.ndefTechnology = null;
-    console.log('Cleared all cached tag technology references on tag change');
+    logDebug('Cleared all cached tag technology references on tag change');
   }
 
   /**
@@ -1613,20 +1632,20 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       // 第一次尝试：检查连接状态并连接
       if (typeof tagTech.isConnected === 'function') {
         if (tagTech.isConnected()) {
-          console.log('Tag already connected');
+          logDebug('Tag already connected');
           // 连接显示正常，但 remoteObject 可能已失效（标签移开后本地 Session 状态滞后）
           // 做一次轻量级验证：调用 isConnected() 的过程中如果 remoteObject 无效会抛异常
           // 如果未抛异常，认为连接有效
           return true;
         }
       }
-      console.log('Tag not connected, calling connect()');
+      logDebug('Tag not connected, calling connect()');
       if (typeof tagTech.connect === 'function') {
         tagTech.connect();
-        console.log('Tag connected successfully');
+        logDebug('Tag connected successfully');
         return true;
       } else {
-        console.error('connect() method not available on tag technology');
+        logError('connect() method not available on tag technology');
         result.error("503", "Tag connect() method not available - cannot establish connection", null);
         return false;
       }
@@ -1634,13 +1653,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       // connect() 或 isConnected() 抛出异常 → remoteObject 已失效（标签移开）
       // 尝试：清除缓存 → 重建技术对象
       // 重建后由调用者（getAndConnectMifareClassic/Ultralight）从缓存重新获取并连接
-      console.error('Error connecting to tag (cached object may be stale):', e);
+      logError('Error connecting to tag (cached object may be stale):', e);
 
       const rebuilt = this.rebuildStaleTagTechnology(tagTech);
       if (rebuilt) {
         // 缓存重建成功，返回 true 表示需要调用者重新从缓存获取并连接
         // 注意：此时缓存中的新对象尚未连接，调用者需再次调用 ensureTagConnected
-        console.log('Tag technology cache rebuilt successfully, caller should re-connect');
+        logDebug('Tag technology cache rebuilt successfully, caller should re-connect');
         return true;
       }
 
@@ -1663,39 +1682,39 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    * @return true 表示缓存重建成功，false 表示无法重建
    */
   private rebuildStaleTagTechnology(staleTag: ESObject): boolean {
-    console.log('Attempting to rebuild stale tag technology object...');
+    logDebug('Attempting to rebuild stale tag technology object...');
 
     // 检查 TagInfo 是否仍然有效（如果 finish() 已清理 TagInfo 则无法重建）
     if (this.TagInfo === null || this.TagInfo === undefined) {
-      console.error('TagInfo is null, cannot rebuild tag technology - session may have been finished');
+      logError('TagInfo is null, cannot rebuild tag technology - session may have been finished');
       return false;
     }
 
     try {
       // 通过 technology 列表判断标签类型，重建对应的技术对象
       if (this.TagInfo.technology.includes(tag.MIFARE_CLASSIC)) {
-        console.log('Rebuilding MIFARE Classic technology object');
+        logDebug('Rebuilding MIFARE Classic technology object');
         const rebuiltTag = this.getMifareClassicTag(true); // invalidateCache=true 强制重建
         if (rebuiltTag !== null) {
-          console.log('MIFARE Classic technology object rebuilt successfully');
+          logDebug('MIFARE Classic technology object rebuilt successfully');
           return true;
         }
       }
 
       if (this.TagInfo.technology.includes(tag.MIFARE_ULTRALIGHT)) {
-        console.log('Rebuilding MIFARE Ultralight technology object');
+        logDebug('Rebuilding MIFARE Ultralight technology object');
         const rebuiltTag = this.getMifareUltralightTag(true); // invalidateCache=true 强制重建
         if (rebuiltTag !== null) {
-          console.log('MIFARE Ultralight technology object rebuilt successfully');
+          logDebug('MIFARE Ultralight technology object rebuilt successfully');
           return true;
         }
       }
 
       if (this.TagInfo.technology.includes(tag.NDEF)) {
-        console.log('Rebuilding NDEF technology object');
+        logDebug('Rebuilding NDEF technology object');
         const rebuiltTag = this.getNdefTag(true); // invalidateCache=true 强制重建
         if (rebuiltTag !== null) {
-          console.log('NDEF technology object rebuilt successfully');
+          logDebug('NDEF technology object rebuilt successfully');
           return true;
         }
       }
@@ -1703,11 +1722,11 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       // 对于其他标签类型（NfcA/B/F/V、IsoDep），没有缓存机制
       // 这些类型在每次操作方法中直接从 TagInfo 获取
       // 如果 staleTag 是这些类型，说明标签确实已不在场
-      console.log('No cache rebuild mechanism for this tag type, tag may be gone');
+      logDebug('No cache rebuild mechanism for this tag type, tag may be gone');
       return false;
 
     } catch (e) {
-      console.error('Error rebuilding tag technology:', e);
+      logError('Error rebuilding tag technology:', e);
       return false;
     }
   }
@@ -1820,7 +1839,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private performMifareAuthentication(mifareTag: tag.MifareClassicTag, sectorIndex: number, keyA: ESObject | null, keyB: ESObject | null, result: MethodResult): void {
     try {
-      console.log(`Performing MIFARE Classic sector ${sectorIndex} authentication`);
+      logDebug(`Performing MIFARE Classic sector ${sectorIndex} authentication`);
 
       // 标签连接已在调用方（getAndConnectMifareClassic）中确保，此处无需重复连接
 
@@ -1836,7 +1855,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         // 根据鸿蒙官方API文档，使用authenticateSector方法，isKeyA设置为true
         mifareTag.authenticateSector(sectorIndex, keyABytes, true)
           .then(() => {
-            console.log(`MIFARE Classic sector ${sectorIndex} authentication with keyA successful`);
+            logDebug(`MIFARE Classic sector ${sectorIndex} authentication with keyA successful`);
             // 缓存认证信息，供后续读写操作重新认证使用
             // 优先更新已有缓存条目，保留同一扇区已认证的Key B
             let authInfo = this.mifareAuthCache.get(sectorIndex);
@@ -1849,7 +1868,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
             result.success(true);
           })
           .catch((error: ESObject) => {
-            console.error('MIFARE authentication with keyA failed:', error);
+            logError('MIFARE authentication with keyA failed:', error);
             const errorMessage = this.extractErrorMessage(error);
 
             // 根据鸿蒙API文档的错误码返回相应的错误代码
@@ -1886,7 +1905,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         // 根据鸿蒙官方API文档，使用authenticateSector方法，isKeyA设置为false
         mifareTag.authenticateSector(sectorIndex, keyBBytes, false)
           .then(() => {
-            console.log(`MIFARE Classic sector ${sectorIndex} authentication with keyB successful`);
+            logDebug(`MIFARE Classic sector ${sectorIndex} authentication with keyB successful`);
             // 缓存认证信息，供后续读写操作重新认证使用
             // 优先更新已有缓存条目，保留同一扇区已认证的Key A
             let authInfo = this.mifareAuthCache.get(sectorIndex);
@@ -1899,7 +1918,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
             result.success(true);
           })
           .catch((error: ESObject) => {
-            console.error('MIFARE authentication with keyB failed:', error);
+            logError('MIFARE authentication with keyB failed:', error);
             const errorMessage = this.extractErrorMessage(error);
 
             // 根据鸿蒙API文档的错误码返回相应的错误代码
@@ -1930,7 +1949,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       }
 
     } catch (ex) {
-      console.error('Error in performMifareAuthentication:', ex);
+      logError('Error in performMifareAuthentication:', ex);
       result.error("500", "Failed to perform MIFARE authentication", ex.message || ex.toString());
     }
   }
@@ -1953,7 +1972,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
     // 从多扇区缓存中查找认证信息
     const cachedAuth = this.mifareAuthCache.get(sectorIndex);
     if (cachedAuth && (cachedAuth.keyA !== null || cachedAuth.keyB !== null)) {
-      console.log(`Re-authenticating sector ${sectorIndex} for block ${blockIndex} (cached auth)`);
+      logDebug(`Re-authenticating sector ${sectorIndex} for block ${blockIndex} (cached auth)`);
       // 按用户最后成功认证使用的密钥类型选择密钥，避免keyA优先导致keyB-only扇区认证失败
       if (cachedAuth.lastUsedKey === 'B' && cachedAuth.keyB !== null) {
         await mifareTag.authenticateSector(sectorIndex, cachedAuth.keyB, false);
@@ -1962,13 +1981,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       } else {
         await mifareTag.authenticateSector(sectorIndex, cachedAuth.keyB!, false);
       }
-      console.log(`Re-authentication of sector ${sectorIndex} successful`);
+      logDebug(`Re-authentication of sector ${sectorIndex} successful`);
       return;
     }
 
     // 无缓存认证信息，尝试使用默认密钥 FFFFFFFFFFFF
     // 适用于出厂默认配置的 MIFARE Classic 标签
-    console.warn(`No cached auth for sector ${sectorIndex}, trying default key FFFFFFFFFFFF`);
+    logWarn(`No cached auth for sector ${sectorIndex}, trying default key FFFFFFFFFFFF`);
     const defaultKey: number[] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
     try {
       await mifareTag.authenticateSector(sectorIndex, defaultKey, true);
@@ -1978,7 +1997,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
     const authInfo = new MifareAuthInfo();
     authInfo.keyA = defaultKey;
     this.mifareAuthCache.set(sectorIndex, authInfo);
-    console.log(`Re-authentication of sector ${sectorIndex} successful (default key)`);
+    logDebug(`Re-authentication of sector ${sectorIndex} successful (default key)`);
   }
 
   /**
@@ -2003,7 +2022,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       }
       return -1;
     } catch (e) {
-      console.error('Error calculating block to sector:', e);
+      logError('Error calculating block to sector:', e);
       return -1;
     }
   }
@@ -2019,7 +2038,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private performMifareBlockRead(blockIndex: number, result: MethodResult): void {
     try {
-      console.log(`Performing MIFARE block ${blockIndex} read operation`);
+      logDebug(`Performing MIFARE block ${blockIndex} read operation`);
 
       // 检查MIFARE Classic标签
       if (this.TagInfo && this.TagInfo.technology.includes(tag.MIFARE_CLASSIC)) {
@@ -2041,24 +2060,24 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
               .then(() => {
                 mifareClassicTag.readSingleBlock(blockIndex)
                   .then((data: number[]) => {
-                    console.log(`MIFARE Classic block ${blockIndex} read successful`);
+                    logDebug(`MIFARE Classic block ${blockIndex} read successful`);
                     // 转换为Uint8Array格式返回
                     const uint8Data = new Uint8Array(data);
                     result.success(uint8Data);
                   })
                   .catch((error: ESObject) => {
-                    console.error('MIFARE Classic block read failed:', error);
+                    logError('MIFARE Classic block read failed:', error);
                     const errorMessage = this.extractErrorMessage(error);
                     this.handleMifareError(error, "block read", result);
                   });
               })
               .catch((authError: ESObject) => {
-                console.error('MIFARE Classic re-authentication failed before read:', authError);
+                logError('MIFARE Classic re-authentication failed before read:', authError);
                 result.error("401", "MIFARE re-authentication failed - please authenticate first", authError?.message || authError?.toString() || 'Unknown error');
               });
           } else {
             // 如果鸿蒙官方API未实现，返回错误
-            console.error('MIFARE Classic readSingleBlock method not available in HarmonyOS API');
+            logError('MIFARE Classic readSingleBlock method not available in HarmonyOS API');
             result.error("405", "MIFARE Classic block read not supported on this platform", null);
           }
           return;
@@ -2083,18 +2102,18 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
           if (typeof mifareUltralightTag.readMultiplePages === 'function') {
             mifareUltralightTag.readMultiplePages(blockIndex)
               .then((data: number[]) => {
-                console.log(`MIFARE Ultralight pages starting from ${blockIndex} read successful`);
+                logDebug(`MIFARE Ultralight pages starting from ${blockIndex} read successful`);
                 // 转换为Uint8Array格式返回
                 const uint8Data = new Uint8Array(data);
                 result.success(uint8Data);
               })
               .catch((error: ESObject) => {
-                console.error('MIFARE Ultralight pages read failed:', error);
+                logError('MIFARE Ultralight pages read failed:', error);
                 this.handleMifareError(error, "pages read", result);
               });
           } else {
             // 如果鸿蒙官方API未实现，返回错误
-            console.error('MIFARE Ultralight readMultiplePages method not available in HarmonyOS API');
+            logError('MIFARE Ultralight readMultiplePages method not available in HarmonyOS API');
             result.error("405", "MIFARE Ultralight pages read not supported on this platform", null);
           }
           return;
@@ -2105,7 +2124,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       result.error("405", "Cannot invoke read on non-Mifare card", null);
 
     } catch (ex) {
-      console.error('Error in performMifareBlockRead:', ex);
+      logError('Error in performMifareBlockRead:', ex);
       result.error("500", "Failed to perform MIFARE block read", ex.message || ex.toString());
     }
   }
@@ -2121,7 +2140,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private performMifareBlockWrite(blockIndex: number, writeData: ESObject, result: MethodResult): void {
     try {
-      console.log(`Performing MIFARE block ${blockIndex} write operation`);
+      logDebug(`Performing MIFARE block ${blockIndex} write operation`);
 
       // 解析和标准化数据
       const dataBytes = this.canonicalizeKeyData(writeData);
@@ -2158,21 +2177,21 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
               .then(() => {
                 mifareClassicTag.writeSingleBlock(blockIndex, dataArray)
                   .then(() => {
-                    console.log(`MIFARE Classic block ${blockIndex} write successful`);
+                    logDebug(`MIFARE Classic block ${blockIndex} write successful`);
                     result.success("");
                   })
                   .catch((error: ESObject) => {
-                    console.error('MIFARE Classic block write failed:', error);
+                    logError('MIFARE Classic block write failed:', error);
                     this.handleMifareError(error, "block write", result);
                   });
               })
               .catch((authError: ESObject) => {
-                console.error('MIFARE Classic re-authentication failed before write:', authError);
+                logError('MIFARE Classic re-authentication failed before write:', authError);
                 result.error("401", "MIFARE re-authentication failed - please authenticate first", authError?.message || authError?.toString() || 'Unknown error');
               });
           } else {
             // 如果鸿蒙官方API未实现，返回错误
-            console.error('MIFARE Classic writeSingleBlock method not available in HarmonyOS API');
+            logError('MIFARE Classic writeSingleBlock method not available in HarmonyOS API');
             result.error("405", "MIFARE Classic block write not supported on this platform", null);
           }
           return;
@@ -2205,16 +2224,16 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
             const dataArray = Array.from(dataBytes);
             mifareUltralightTag.writeSinglePage(blockIndex, dataArray)
               .then(() => {
-                console.log(`MIFARE Ultralight page ${blockIndex} write successful`);
+                logDebug(`MIFARE Ultralight page ${blockIndex} write successful`);
                 result.success("");
               })
               .catch((error: ESObject) => {
-                console.error('MIFARE Ultralight page write failed:', error);
+                logError('MIFARE Ultralight page write failed:', error);
                 this.handleMifareError(error, "page write", result);
               });
           } else {
             // 如果鸿蒙官方API未实现，返回错误
-            console.error('MIFARE Ultralight writeSinglePage method not available in HarmonyOS API');
+            logError('MIFARE Ultralight writeSinglePage method not available in HarmonyOS API');
             result.error("405", "MIFARE Ultralight page write not supported on this platform", null);
           }
           return;
@@ -2225,7 +2244,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       result.error("405", "Cannot invoke write on non-Mifare card", null);
 
     } catch (ex) {
-      console.error('Error in performMifareBlockWrite:', ex);
+      logError('Error in performMifareBlockWrite:', ex);
       result.error("500", "Failed to perform MIFARE block write", ex.message || ex.toString());
     }
   }
@@ -2240,7 +2259,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private performMifareSectorRead(sectorIndex: number, result: MethodResult): void {
     try {
-      console.log(`Performing MIFARE Classic sector ${sectorIndex} read operation`);
+      logDebug(`Performing MIFARE Classic sector ${sectorIndex} read operation`);
 
       // 获取并连接 MIFARE Classic 标签（缓存过期安全）
       const mifareClassicTag = this.getAndConnectMifareClassic(result);
@@ -2260,13 +2279,13 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       const blockCountInSector = mifareClassicTag.getBlockCountInSector(sectorIndex);
       const endBlock = beginBlock + blockCountInSector;
 
-      console.log(`Reading sector ${sectorIndex}: blocks ${beginBlock} to ${endBlock - 1} (${blockCountInSector} blocks)`);
+      logDebug(`Reading sector ${sectorIndex}: blocks ${beginBlock} to ${endBlock - 1} (${blockCountInSector} blocks)`);
 
       // 逐个读取扇区内的所有块（参考Android版本的readSector实现）
       this.readSectorBlocks(mifareClassicTag, beginBlock, endBlock, result);
 
     } catch (ex) {
-      console.error('Error in performMifareSectorRead:', ex);
+      logError('Error in performMifareSectorRead:', ex);
       result.error("500", "Failed to perform MIFARE sector read", ex.message || ex.toString());
     }
   }
@@ -2295,7 +2314,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
           }
         }
 
-        console.log(`MIFARE Classic sector read successful, total ${combinedData.length} bytes`);
+        logDebug(`MIFARE Classic sector read successful, total ${combinedData.length} bytes`);
         // 转换为Uint8Array格式返回（与Android版本一致）
         const uint8Data = new Uint8Array(combinedData);
         result.success(uint8Data);
@@ -2315,7 +2334,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
             mifareClassicTag.readSingleBlock(blockIndex)
               .then((data: number[]) => {
                 if (hasError) return;
-                console.log(`Block ${blockIndex} read successful, ${data.length} bytes`);
+                logDebug(`Block ${blockIndex} read successful, ${data.length} bytes`);
                 blockDataArray[arrayIndex] = data;
                 completedReads++;
                 tryComplete();
@@ -2323,14 +2342,14 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
               .catch((error: ESObject) => {
                 if (hasError) return;
                 hasError = true;
-                console.error(`Block ${blockIndex} read failed:`, error);
+                logError(`Block ${blockIndex} read failed:`, error);
                 this.handleMifareError(error, `sector ${this.blockToSector(mifareClassicTag, beginBlock)} block ${blockIndex} read`, result);
               });
           } else {
             // 如果鸿蒙官方API未实现，返回错误
             if (hasError) return;
             hasError = true;
-            console.error('MIFARE Classic readSingleBlock method not available in HarmonyOS API');
+            logError('MIFARE Classic readSingleBlock method not available in HarmonyOS API');
             result.error("405", "MIFARE Classic sector read not supported on this platform", null);
             return;
           }
@@ -2339,7 +2358,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       .catch((authError: ESObject) => {
         if (hasError) return;
         hasError = true;
-        console.error('MIFARE Classic re-authentication failed before sector read:', authError);
+        logError('MIFARE Classic re-authentication failed before sector read:', authError);
         result.error("401", "MIFARE re-authentication failed - please authenticate first", authError?.message || authError?.toString() || 'Unknown error');
       });
   }
@@ -2354,7 +2373,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private performNfcTransceive(data: ESObject, timeout: number, result: MethodResult): void {
     try {
-      console.log('Performing NFC transceive operation');
+      logDebug('Performing NFC transceive operation');
 
       // 数据标准化处理（支持字符串和字节数组）
       const inputIsString = typeof data === 'string';
@@ -2365,14 +2384,12 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         return;
       }
 
-      const sendingHex = this.arrayToHexString(sendingBytes);
-      console.log(`Transceive: ${sendingHex}`);
 
       // 根据标签技术类型选择相应的透传方法
       this.executeTransceive(sendingBytes, timeout, inputIsString, result);
 
     } catch (ex) {
-      console.error('Error in performNfcTransceive:', ex);
+      logError('Error in performNfcTransceive:', ex);
       result.error("500", "Failed to perform NFC transceive", ex.message || ex.toString());
     }
   }
@@ -2438,19 +2455,19 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
         isoDepTag.transmit(sendingBytes)
           .then((response: number[]) => {
-            console.log(`IsoDep transceive successful, ${response.length} bytes received`);
+            logDebug(`IsoDep transceive successful, ${response.length} bytes received`);
             this.handleTransceiveResponse(response, inputIsString, result);
           })
           .catch((error: ESObject) => {
-            console.error('IsoDep transceive failed:', error);
+            logError('IsoDep transceive failed:', error);
             this.handleTransceiveError(error, "IsoDep transceive", result);
           });
       } else {
-        console.error('IsoDep transmit method not available in HarmonyOS API');
+        logError('IsoDep transmit method not available in HarmonyOS API');
         result.error("405", "IsoDep transceive not supported on this platform", null);
       }
     } catch (ex) {
-      console.error('Error in executeIsoDepTransceive:', ex);
+      logError('Error in executeIsoDepTransceive:', ex);
       result.error("500", "Failed to execute IsoDep transceive", ex.message || ex.toString());
     }
   }
@@ -2477,19 +2494,19 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
         nfcATag.transmit(sendingBytes)
           .then((response: number[]) => {
-            console.log(`NfcA transceive successful, ${response.length} bytes received`);
+            logDebug(`NfcA transceive successful, ${response.length} bytes received`);
             this.handleTransceiveResponse(response, inputIsString, result);
           })
           .catch((error: ESObject) => {
-            console.error('NfcA transceive failed:', error);
+            logError('NfcA transceive failed:', error);
             this.handleTransceiveError(error, "NfcA transceive", result);
           });
       } else {
-        console.error('NfcA transmit method not available in HarmonyOS API');
+        logError('NfcA transmit method not available in HarmonyOS API');
         result.error("405", "NfcA transceive not supported on this platform", null);
       }
     } catch (ex) {
-      console.error('Error in executeNfcATransceive:', ex);
+      logError('Error in executeNfcATransceive:', ex);
       result.error("500", "Failed to execute NfcA transceive", ex.message || ex.toString());
     }
   }
@@ -2515,19 +2532,19 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
         nfcBTag.transmit(sendingBytes)
           .then((response: number[]) => {
-            console.log(`NfcB transceive successful, ${response.length} bytes received`);
+            logDebug(`NfcB transceive successful, ${response.length} bytes received`);
             this.handleTransceiveResponse(response, inputIsString, result);
           })
           .catch((error: ESObject) => {
-            console.error('NfcB transceive failed:', error);
+            logError('NfcB transceive failed:', error);
             this.handleTransceiveError(error, "NfcB transceive", result);
           });
       } else {
-        console.error('NfcB transmit method not available in HarmonyOS API');
+        logError('NfcB transmit method not available in HarmonyOS API');
         result.error("405", "NfcB transceive not supported on this platform", null);
       }
     } catch (ex) {
-      console.error('Error in executeNfcBTransceive:', ex);
+      logError('Error in executeNfcBTransceive:', ex);
       result.error("500", "Failed to execute NfcB transceive", ex.message || ex.toString());
     }
   }
@@ -2553,19 +2570,19 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
         nfcFTag.transmit(sendingBytes)
           .then((response: number[]) => {
-            console.log(`NfcF transceive successful, ${response.length} bytes received`);
+            logDebug(`NfcF transceive successful, ${response.length} bytes received`);
             this.handleTransceiveResponse(response, inputIsString, result);
           })
           .catch((error: ESObject) => {
-            console.error('NfcF transceive failed:', error);
+            logError('NfcF transceive failed:', error);
             this.handleTransceiveError(error, "NfcF transceive", result);
           });
       } else {
-        console.error('NfcF transmit method not available in HarmonyOS API');
+        logError('NfcF transmit method not available in HarmonyOS API');
         result.error("405", "NfcF transceive not supported on this platform", null);
       }
     } catch (ex) {
-      console.error('Error in executeNfcFTransceive:', ex);
+      logError('Error in executeNfcFTransceive:', ex);
       result.error("500", "Failed to execute NfcF transceive", ex.message || ex.toString());
     }
   }
@@ -2591,19 +2608,19 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
         nfcVTag.transmit(sendingBytes)
           .then((response: number[]) => {
-            console.log(`NfcV transceive successful, ${response.length} bytes received`);
+            logDebug(`NfcV transceive successful, ${response.length} bytes received`);
             this.handleTransceiveResponse(response, inputIsString, result);
           })
           .catch((error: ESObject) => {
-            console.error('NfcV transceive failed:', error);
+            logError('NfcV transceive failed:', error);
             this.handleTransceiveError(error, "NfcV transceive", result);
           });
       } else {
-        console.error('NfcV transmit method not available in HarmonyOS API');
+        logError('NfcV transmit method not available in HarmonyOS API');
         result.error("405", "NfcV transceive not supported on this platform", null);
       }
     } catch (ex) {
-      console.error('Error in executeNfcVTransceive:', ex);
+      logError('Error in executeNfcVTransceive:', ex);
       result.error("500", "Failed to execute NfcV transceive", ex.message || ex.toString());
     }
   }
@@ -2617,16 +2634,15 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       if (inputIsString) {
         // 输入是字符串，返回十六进制字符串
         const hexResponse = this.arrayToHexString(response);
-        console.log(`Transceive response (hex): ${hexResponse}`);
         result.success(hexResponse);
       } else {
         // 输入是字节数组，返回Uint8Array
         const uint8Response = new Uint8Array(response);
-        console.log(`Transceive response (bytes): ${response.length} bytes`);
+        logDebug(`Transceive response (bytes): ${response.length} bytes`);
         result.success(uint8Response);
       }
     } catch (ex) {
-      console.error('Error handling transceive response:', ex);
+      logError('Error handling transceive response:', ex);
       result.error("500", "Failed to process transceive response", ex.message || ex.toString());
     }
   }
@@ -2670,12 +2686,12 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       // 尝试设置超时时间（如果鸿蒙API支持）
       if (typeof tagTech.setTimeout === 'function') {
         tagTech.setTimeout(timeout);
-        console.log(`Transceive timeout set to ${timeout}ms`);
+        logDebug(`Transceive timeout set to ${timeout}ms`);
       } else {
-        console.warn('setTimeout method not available for this tag technology');
+        logWarn('setTimeout method not available for this tag technology');
       }
     } catch (ex) {
-      console.warn('Failed to set transceive timeout:', ex);
+      logWarn('Failed to set transceive timeout:', ex);
       // 不阻塞后续操作，只是警告
     }
   }
@@ -2697,11 +2713,11 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         // 数组格式
         return data as number[];
       } else {
-        console.error('Unsupported data type for transceive:', typeof data);
+        logError('Unsupported data type for transceive:', typeof data);
         return null;
       }
     } catch (ex) {
-      console.error('Error canonicalizing transceive data:', ex);
+      logError('Error canonicalizing transceive data:', ex);
       return null;
     }
   }
@@ -2720,7 +2736,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       }
       return blockOffset;
     } catch (e) {
-      console.error('Error calculating sector to block:', e);
+      logError('Error calculating sector to block:', e);
       throw new Error(`Failed to calculate sectorToBlock for sector ${sectorIndex}: ${e}`);
     }
   }
@@ -2786,12 +2802,12 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         return keyArray;
 
       } else {
-        console.error('Invalid key data format, expected string or number array');
+        logError('Invalid key data format, expected string or number array');
         return null;
       }
 
     } catch (ex) {
-      console.error('Error canonicalizing key data:', ex);
+      logError('Error canonicalizing key data:', ex);
       return null;
     }
   }
@@ -2804,7 +2820,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
     try {
       const recordsArray: ESObject = JSON.parse(jsonData);
       if (!Array.isArray(recordsArray)) {
-        console.error('NDEF data is not an array');
+        logError('NDEF data is not an array');
         return [];
       }
 
@@ -2818,7 +2834,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
             validRecords.push(recordData as Record<string, ESObject>);
           }
         } catch (recordError) {
-          console.error('Error validating NDEF record:', recordError);
+          logError('Error validating NDEF record:', recordError);
           // 继续处理其他记录
         }
       }
@@ -2826,7 +2842,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       return validRecords;
 
     } catch (ex) {
-      console.error('Error parsing JSON to NDEF records:', ex);
+      logError('Error parsing JSON to NDEF records:', ex);
       return [];
     }
   }
@@ -2843,21 +2859,21 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
           record.type === undefined ||
           record.identifier === undefined ||
           record.payload === undefined) {
-        console.error('Missing required NDEF record fields');
+        logError('Missing required NDEF record fields');
         return false;
       }
 
       // 检查TNF类型是否有效
       const tnf = this.convertStringToTnf(String(record.typeNameFormat));
       if (tnf === null) {
-        console.error('Invalid TNF type:', record.typeNameFormat);
+        logError('Invalid TNF type:', record.typeNameFormat);
         return false;
       }
 
       return true;
 
     } catch (ex) {
-      console.error('Error validating NDEF record data:', ex);
+      logError('Error validating NDEF record data:', ex);
       return false;
     }
   }
@@ -2878,7 +2894,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
             ndefRecords.push(ndefRecord);
           }
         } catch (recordError) {
-          console.error('Error creating NDEF record:', recordError);
+          logError('Error creating NDEF record:', recordError);
           // 继续处理其他记录
         }
       }
@@ -2887,7 +2903,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       return ndefMessage;
 
     } catch (ex) {
-      console.error('Error creating NDEF message:', ex);
+      logError('Error creating NDEF message:', ex);
       throw new Error(ex instanceof Error ? ex.message : String(ex));
     }
   }
@@ -2902,7 +2918,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       // 转换TNF类型
       const tnf = this.convertStringToTnf(String(recordData.typeNameFormat));
       if (tnf === null) {
-        console.error('Invalid TNF type for record creation');
+        logError('Invalid TNF type for record creation');
         return null;
       }
 
@@ -2923,7 +2939,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       return ndefRecord;
 
     } catch (ex) {
-      console.error('Error creating NDEF record:', ex);
+      logError('Error creating NDEF record:', ex);
       return null;
     }
   }
@@ -2949,7 +2965,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       case "unchanged":
         return tag.TnfType.TNF_UNCHANGED;
       default:
-        console.warn(`Unknown TNF string: ${tnfString}`);
+        logWarn(`Unknown TNF string: ${tnfString}`);
         return null;
     }
   }
@@ -2959,7 +2975,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private performNdefRead(ndefTag: tag.NdefTag, cached: boolean, result: MethodResult): void {
     try {
-      console.log('Performing NDEF read operation');
+      logDebug('Performing NDEF read operation');
 
       // 确保标签已建立连接（鸿蒙API要求）
       if (!this.ensureTagConnected(ndefTag, result)) {
@@ -2972,18 +2988,18 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         // 使用Promise处理异步操作
         ndefTag.readNdef()
           .then((ndefMessage: tag.NdefMessage) => {
-            console.log('NDEF message read successfully');
+            logDebug('NDEF message read successfully');
 
             // 解析NDEF消息为与Android版本一致的格式
             const parsedRecords = this.parseNdefMessage(ndefMessage);
             const jsonResult = JSON.stringify(parsedRecords);
 
-            console.log('NDEF read completed, records count:', parsedRecords.length);
+            logDebug('NDEF read completed, records count:', parsedRecords.length);
             result.success(jsonResult);
 
           })
           .catch((error: ESObject) => {
-            console.error('NDEF read failed:', error);
+            logError('NDEF read failed:', error);
             const errorMessage = this.extractErrorMessage(error);
 
             // 根据错误类型返回相应的错误代码
@@ -3000,12 +3016,12 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
       } else {
         // 如果鸿蒙官方API未实现，返回错误
-        console.error('NDEF readNdef method not available in HarmonyOS API');
+        logError('NDEF readNdef method not available in HarmonyOS API');
         result.error("405", "NDEF read not supported on this platform", null);
       }
 
     } catch (ex) {
-      console.error('Error in performNdefRead:', ex);
+      logError('Error in performNdefRead:', ex);
       result.error("500", "Failed to perform NDEF read", ex.message || ex.toString());
     }
   }
@@ -3025,14 +3041,14 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
             const parsedRecord = this.parseNdefRecord(record);
             parsedRecords.push(parsedRecord);
           } catch (recordError) {
-            console.error('Error parsing NDEF record:', recordError);
+            logError('Error parsing NDEF record:', recordError);
             // 继续处理其他记录，不要因为一个记录错误就失败
           }
         }
       }
 
     } catch (ex) {
-      console.error('Error parsing NDEF message:', ex);
+      logError('Error parsing NDEF message:', ex);
     }
 
     return parsedRecords;
@@ -3060,7 +3076,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       };
 
     } catch (ex) {
-      console.error('Error parsing individual NDEF record:', ex);
+      logError('Error parsing individual NDEF record:', ex);
       // 返回一个空的记录作为降级处理
       return {
         "identifier": "",
@@ -3103,7 +3119,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       case tag.TnfType.TNF_UNCHANGED:
         return "unchanged";
       default:
-        console.warn(`Unknown TNF type: ${tnf}, using 'unknown'`);
+        logWarn(`Unknown TNF type: ${tnf}, using 'unknown'`);
         return "unknown";
     }
   }
@@ -3153,23 +3169,23 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       // 注意：不能用cancelPending=true，因为当前poll的result已经注册在pendingResults中了，
       // cancelPending=true会把当前poll的result也取消掉，导致503错误
       if (this.sessionState !== NfcSessionState.IDLE) {
-        console.warn(`pollTag: current state is ${NfcSessionState[this.sessionState]}, forcing cleanup to IDLE (preserving current poll result)`);
+        logWarn(`pollTag: current state is ${NfcSessionState[this.sessionState]}, forcing cleanup to IDLE (preserving current poll result)`);
         this.transitionTo(NfcSessionState.IDLE, false);
       }
 
       // 根据Flutter端传入的technologies bitmask，构建鸿蒙discTech列表
       const discTech: number[] = this.buildDiscTechFromBitmask(technologies);
-      console.log(`pollTag: technologies bitmask=${technologies}, discTech=${discTech}`);
+      logDebug(`pollTag: technologies bitmask=${technologies}, discTech=${discTech}`);
 
       // poll时注册readerMode（与Android的enableReaderMode一致）
       if (this.registeredDiscTech === null || !this.arraysEqual(this.registeredDiscTech, discTech)) {
-        console.log(`pollTag: registering readerMode with discTech=${discTech}`);
+        logDebug(`pollTag: registering readerMode with discTech=${discTech}`);
         this.registerReaderMode(discTech);
       }
 
       // 检查registerReaderMode是否成功
       if (!this.foregroundRegister) {
-        console.error('pollTag: readerMode registration failed, cannot proceed');
+        logError('pollTag: readerMode registration failed, cannot proceed');
         result.error('500', 'Failed to register readerMode', null);
         return;
       }
@@ -3178,7 +3194,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       if (this.backgroundUnregisterTimerId !== null) {
         clearTimeout(this.backgroundUnregisterTimerId);
         this.backgroundUnregisterTimerId = null;
-        console.log('pollTag: cancelled pending background unregister (app returned to foreground)');
+        logDebug('pollTag: cancelled pending background unregister (app returned to foreground)');
       }
 
       // 状态转换：IDLE → POLLING（清理旧的标签状态）
@@ -3186,14 +3202,14 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
       // 设置超时定时器（超时后transitionTo IDLE + cancel pending results）
       this.pollingTimeoutId = setTimeout(() => {
-        console.log('pollTag: timeout reached, transitioning to IDLE');
+        logDebug('pollTag: timeout reached, transitioning to IDLE');
         result.error("408", "Polling tag timeout", null);
         this.transitionTo(NfcSessionState.IDLE, true);
       }, timeout);
 
       // 设置NFC状态变化监听器
       this.nfcStateChangeCallback = (state: nfcController.NfcState) => {
-        console.log(`NFC state changed: ${state}`);
+        logDebug(`NFC state changed: ${state}`);
         if (state !== nfcController.NfcState.STATE_ON && this.sessionState === NfcSessionState.POLLING) {
           result.error("404", "NFC was disabled during polling", `NFC state: ${state}`);
           this.transitionTo(NfcSessionState.IDLE, true);
@@ -3201,10 +3217,10 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       };
       nfcController.on('nfcStateChange', this.nfcStateChangeCallback);
 
-      console.log('Polling state set - waiting for readerMode callback to trigger handleTagDetected');
+      logDebug('Polling state set - waiting for readerMode callback to trigger handleTagDetected');
 
     } catch (ex) {
-      console.error("Error in pollTag:", ex);
+      logError("Error in pollTag:", ex);
       result.error("500", "Failed to start polling", ex.message || ex.toString());
     }
   }
@@ -3218,11 +3234,10 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
     try {
       // 状态机守卫：只有POLLING状态才处理标签
       if (this.sessionState !== NfcSessionState.POLLING) {
-        console.warn(`handleTagDetected: ignoring tag in state ${NfcSessionState[this.sessionState]}`);
+        logWarn(`handleTagDetected: ignoring tag in state ${NfcSessionState[this.sessionState]}`);
         return;
       }
 
-      console.log("NFC tag detected:", tagInfo);
 
       // 获取poll时注册的pending result
       let pollResult: AsyncMethodResult | null = null;
@@ -3234,7 +3249,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       }
 
       if (!pollResult) {
-        console.warn('handleTagDetected: no pending polling result available, transitioning to IDLE');
+        logWarn('handleTagDetected: no pending polling result available, transitioning to IDLE');
         this.transitionTo(NfcSessionState.IDLE, true);
         return;
       }
@@ -3258,7 +3273,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       pollResult.success(jsonResult);
 
     } catch (ex) {
-      console.error("Error handling detected tag:", ex);
+      logError("Error handling detected tag:", ex);
       for (const ar of this.pendingResults) {
         if (!ar.isSettled()) {
           ar.error("500", "Failed to process detected tag", ex?.message || ex?.toString() || 'Unknown error');
@@ -3306,7 +3321,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
 
       return bytes;
     } catch (ex) {
-      console.error('Error converting hex string to bytes:', ex);
+      logError('Error converting hex string to bytes:', ex);
       return [];
     }
   }
@@ -3319,7 +3334,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
    */
   private finishNfcOperations(result: MethodResult): void {
     try {
-      console.log("Starting NFC operations cleanup");
+      logDebug("Starting NFC operations cleanup");
 
       // 先让finish的result成功返回（settled后不会被cancelAllPendingResults影响）
       result.success("");
@@ -3333,10 +3348,10 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
       // 状态机驱动：transitionTo IDLE 执行统一清理，cancelPending=true 取消其他异步操作
       this.transitionTo(NfcSessionState.IDLE, true);
 
-      console.log("NFC operations cleanup completed");
+      logDebug("NFC operations cleanup completed");
 
     } catch (ex) {
-      console.error("Error during NFC operations cleanup:", ex);
+      logError("Error during NFC operations cleanup:", ex);
       // finish的result已经settled，不能再次调用
       // transitionTo会在catch外继续执行或由下次调用触发
     }
@@ -3349,12 +3364,12 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
   private deliverPendingTagData(): void {
     if (this.pendingTagData && this.eventSink && this.isEventSinkReady) {
       try {
-        console.log('Delivering pending tag data to Flutter layer');
+        logDebug('Delivering pending tag data to Flutter layer');
         this.eventSink.success(this.pendingTagData);
         this.pendingTagData = null;
-        console.log('Pending tag data delivered successfully');
+        logDebug('Pending tag data delivered successfully');
       } catch (error) {
-        console.error('Error delivering pending tag data:', error);
+        logError('Error delivering pending tag data:', error);
         this.pendingTagData = null;
       }
     }
@@ -3374,11 +3389,11 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
         this.deliverPendingTagData();
         clearInterval(retryInterval);
       } else if (retryCount >= maxRetries) {
-        console.warn(`Failed to deliver pending tag data after ${maxWaitTime}ms, giving up`);
+        logWarn(`Failed to deliver pending tag data after ${maxWaitTime}ms, giving up`);
         this.pendingTagData = null;
         clearInterval(retryInterval);
       } else {
-        console.log(`Retrying pending tag delivery (${retryCount}/${maxRetries})`);
+        logDebug(`Retrying pending tag delivery (${retryCount}/${maxRetries})`);
       }
     }, 500);
   }
@@ -3411,7 +3426,7 @@ export default class FlutterNfcKitPlugin implements FlutterPlugin, MethodCallHan
     // 如果用户未指定任何标签类型，默认检测所有主流类型
     if (discTech.length === 0) {
       discTech.push(tag.NFC_A, tag.NFC_B, tag.NFC_F, tag.NFC_V);
-      console.log('buildDiscTechFromBitmask: no technologies specified, using defaults (NFC_A/B/F/V)');
+      logDebug('buildDiscTechFromBitmask: no technologies specified, using defaults (NFC_A/B/F/V)');
     }
     return discTech;
   }
@@ -3455,47 +3470,47 @@ class AsyncMethodResult implements MethodResult {
       try {
         this.onSettledCallback();
       } catch (e) {
-        console.error('AsyncMethodResult: exception in onSettled callback:', e);
+        logError('AsyncMethodResult: exception in onSettled callback:', e);
       }
     }
   }
 
   success(data: ESObject): void {
     if (this.settled) {
-      console.warn('AsyncMethodResult: result already settled, ignoring success call');
+      logWarn('AsyncMethodResult: result already settled, ignoring success call');
       return;
     }
     this.markSettled();
     try {
       this.result.success(data);
     } catch (e) {
-      console.error('AsyncMethodResult: exception in result.success:', e);
+      logError('AsyncMethodResult: exception in result.success:', e);
     }
   }
 
   error(errorCode: string, errorMessage: string, errorDetails: ESObject): void {
     if (this.settled) {
-      console.warn('AsyncMethodResult: result already settled, ignoring error call');
+      logWarn('AsyncMethodResult: result already settled, ignoring error call');
       return;
     }
     this.markSettled();
     try {
       this.result.error(errorCode, errorMessage, errorDetails);
     } catch (e) {
-      console.error('AsyncMethodResult: exception in result.error:', e);
+      logError('AsyncMethodResult: exception in result.error:', e);
     }
   }
 
   notImplemented(): void {
     if (this.settled) {
-      console.warn('AsyncMethodResult: result already settled, ignoring notImplemented call');
+      logWarn('AsyncMethodResult: result already settled, ignoring notImplemented call');
       return;
     }
     this.markSettled();
     try {
       this.result.notImplemented();
     } catch (e) {
-      console.error('AsyncMethodResult: exception in result.notImplemented:', e);
+      logError('AsyncMethodResult: exception in result.notImplemented:', e);
     }
   }
 
@@ -3508,7 +3523,7 @@ class AsyncMethodResult implements MethodResult {
     try {
       this.result.error("503", reason, null);
     } catch (e) {
-      console.error('AsyncMethodResult: exception in cancel:', e);
+      logError('AsyncMethodResult: exception in cancel:', e);
     }
   }
 
