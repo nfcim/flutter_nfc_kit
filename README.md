@@ -61,26 +61,21 @@ Make sure you understand the statement above and the protocol before using this 
 
 This plugin now supports OHOS platform, and requires OHOS 5.0+.
 
-To use this plugin on OHOS, you need to add the NFC permission in your `module.json5` file:
+To use this plugin on OHOS, you need to add the NFC tag permission in your `module.json5` file:
 
 ```json
 {
   "module": {
     "requestPermissions": [
       {
-        "name": "ohos.permission.NFC",
-        "reason": "$string:NFC_permission_reason",
-        "usedScene": {
-          "abilities": [
-            "EntryAbility"
-          ],
-          "when": "inuse"
-        }
+        "name": "ohos.permission.NFC_TAG"
       }
     ]
   }
 }
 ```
+
+`ohos.permission.NFC_TAG` is a normal-level permission granted by the system at install time (system_grant), so no runtime permission request is needed. Note that `ohos.permission.NFC` is the card emulation permission and does not grant tag read/write access.
 
 The plugin supports the following NFC functionalities on OHOS:
 * Read metadata and read & write NDEF records of tags / cards complying with:

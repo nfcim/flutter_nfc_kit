@@ -47,26 +47,21 @@ flutter pub get
 
 #### 1.2.1 声明 NFC 权限
 
-在 `module.json5` 中声明 NFC 权限：
+在 `module.json5` 中声明 NFC 标签读写权限：
 
 ```json
 {
   "module": {
     "requestPermissions": [
       {
-        "name": "ohos.permission.NFC",
-        "reason": "$string:NFC_permission_reason",
-        "usedScene": {
-          "abilities": [
-            "EntryAbility"
-          ],
-          "when": "inuse"
-        }
+        "name": "ohos.permission.NFC_TAG"
       }
     ]
   }
 }
 ```
+
+`ohos.permission.NFC_TAG` 为 normal 级权限，由系统在应用安装时自动授予（system_grant），无需在运行时申请。注意 `ohos.permission.NFC` 是卡模拟权限，不能用于标签读写。
 
 #### 1.2.2 声明 NFC 标签 action 与技术类型
 

@@ -47,26 +47,21 @@ flutter pub get
 
 #### 1.2.1 Declare NFC permission
 
-Add the NFC permission in `module.json5`:
+Add the NFC tag permission in `module.json5`:
 
 ```json
 {
   "module": {
     "requestPermissions": [
       {
-        "name": "ohos.permission.NFC",
-        "reason": "$string:NFC_permission_reason",
-        "usedScene": {
-          "abilities": [
-            "EntryAbility"
-          ],
-          "when": "inuse"
-        }
+        "name": "ohos.permission.NFC_TAG"
       }
     ]
   }
 }
 ```
+
+`ohos.permission.NFC_TAG` is a normal-level permission granted by the system at install time (system_grant), so no runtime permission request is needed. Note that `ohos.permission.NFC` is the card emulation permission and does not grant tag read/write access.
 
 #### 1.2.2 Declare NFC tag action and technologies
 

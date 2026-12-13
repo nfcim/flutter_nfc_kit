@@ -48,8 +48,7 @@
     "requestPermissions": [
       {"name":  "ohos.permission.INTERNET"},
       {
-        "name": "ohos.permission.NFC_TAG",
-        "reason": "$string:app_name",
+        "name": "ohos.permission.NFC_TAG"
       }
     ]
   }
