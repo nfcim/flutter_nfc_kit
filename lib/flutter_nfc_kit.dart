@@ -186,25 +186,11 @@ extension NDEFRecordConvert on ndef.NDEFRecord {
   /// Convert an [NDEFRawRecord] to decoded [ndef.NDEFRecord].
   /// Use `NDEFRecordConvert.fromRaw` to invoke.
   static ndef.NDEFRecord fromRaw(NDEFRawRecord raw) {
-    final type = raw.type.toBytes();
-    final payload = raw.payload.toBytes();
-    final id = raw.identifier == "" ? null : raw.identifier.toBytes();
-    // ndef 0.5.0's VCardRecord drops unsupported vCard properties such as PHOTO
-    // when it re-encodes, so keep text/vcard as a MimeRecord with the original
-    // payload to make read-then-write lossless.
-    if (raw.typeNameFormat == ndef.TypeNameFormat.media &&
-        String.fromCharCodes(type) == 'text/vcard') {
-      return ndef.MimeRecord(
-        decodedType: 'text/vcard',
-        payload: payload,
-        id: id,
-      );
-    }
     return ndef.decodePartialNdefMessage(
       raw.typeNameFormat,
-      type,
-      payload,
-      id: id,
+      raw.type.toBytes(),
+      raw.payload.toBytes(),
+      id: raw.identifier == "" ? null : raw.identifier.toBytes(),
     );
   }
 }
