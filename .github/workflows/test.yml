@@ -29,10 +29,11 @@ jobs:
           channel: ${{ matrix.channel }}
           cache: true
       - run: flutter pub get
+      - run: flutter test
       - run: dart format --output=none --set-exit-if-changed lib/
       - run: dart analyze
       - name: Install dartdoc
-        run: dart pub global activate dartdoc 9.0.11
+        run: dart pub global activate dartdoc 10.0.0
       - run: dart pub global run dartdoc --validate-links
       - name: Upload generated dartdoc
         uses: actions/upload-artifact@v7

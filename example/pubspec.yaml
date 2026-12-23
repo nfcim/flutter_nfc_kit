@@ -12,8 +12,8 @@ dependencies:
   flutter_nfc_kit:
     path: ../
   logging: ^1.3.0
-  ndef: ^0.4.0
-  cupertino_icons: ^1.0.9
+  ndef: ^0.6.0
+  cupertino_icons: ^2.0.0
 
 dev_dependencies:
   flutter_test:

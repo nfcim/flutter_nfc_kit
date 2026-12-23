@@ -326,8 +326,15 @@ class FlutterNfcKit {
   /// On iOS, set [iosAlertMessage] to display a message when the session starts (to guide users to scan a tag),
   /// and set [iosMultipleTagMessage] to display a message when multiple tags are found.
   ///
-  /// On Android, set [androidPlatformSound] to control whether to play sound when a tag is polled,
-  /// and set [androidCheckNDEF] to control whether check NDEF records on the tag.
+  /// [checkNDEF] controls automatic NDEF discovery on Android and iOS (default
+  /// true). Set it to false for raw-command applications that do not need the
+  /// initial NDEF check. It is ignored on Web. Skipping the check leaves NDEF
+  /// metadata at its defaults (false, zero or empty), even for NDEF-capable tags.
+  /// Raw [transceive] commands remain available.
+  ///
+  /// On Android, [androidPlatformSound] controls whether to play sound when a tag
+  /// is polled. The deprecated [androidCheckNDEF] overrides [checkNDEF] on Android
+  /// only when explicitly provided; it has no effect on iOS.
   /// Set [extraReaderPresenceCheckDelay] to control the interval Android uses
   /// when checking whether a discovered tag is still present. The value is
   /// Android-only and is expressed as a [Duration]. When omitted, Android's
@@ -341,8 +348,10 @@ class FlutterNfcKit {
   /// On Web, all parameters are ignored except [timeout] and [probeWebUSBMagic].
   /// If [probeWebUSBMagic] is set, the library will use the `PROBE` request to check whether the device supports our API (see [FlutterNfcKitWeb] for details).
   ///
-  /// Note: Sometimes NDEF check [leads to error](https://github.com/nfcim/flutter_nfc_kit/issues/11), and disabling it might help.
-  /// If disabled, you will not be able to use any NDEF-related methods in the current session.
+  /// Note: On Android, sometimes NDEF check [leads to error](https://github.com/nfcim/flutter_nfc_kit/issues/11), and disabling it might help.
+  /// Disabling NDEF discovery makes Android NDEF-related methods unavailable
+  /// in the current session. On iOS, [checkNDEF] only skips the initial query;
+  /// NDEF methods still contact the tag, but capability metadata is not populated.
   ///
   /// **Android Reader Mode Flags** ([androidReaderModeFlags]):
   ///
@@ -369,7 +378,9 @@ class FlutterNfcKit {
   static Future<NFCTag> poll({
     Duration? timeout,
     bool androidPlatformSound = true,
-    bool androidCheckNDEF = true,
+    bool checkNDEF = true,
+    @Deprecated('Use checkNDEF instead. This override only affects Android.')
+    bool? androidCheckNDEF,
     int? androidReaderModeFlags,
     String iosAlertMessage = "Hold your iPhone near the card",
     String iosMultipleTagMessage =
@@ -389,11 +400,12 @@ class FlutterNfcKit {
     if (readIso18092) technologies |= 0x4;
     if (readIso15693) technologies |= 0x8;
     // iOS can safely ignore these option bits
-    if (!androidCheckNDEF) technologies |= 0x80;
+    if (!(androidCheckNDEF ?? checkNDEF)) technologies |= 0x80;
     if (!androidPlatformSound) technologies |= 0x100;
     final String data = await _channel.invokeMethod('poll', {
       'timeout': timeout?.inMilliseconds ?? POLL_TIMEOUT,
       'iosAlertMessage': iosAlertMessage,
+      'checkNDEF': checkNDEF,
       'iosMultipleTagMessage': iosMultipleTagMessage,
       'technologies': technologies,
       'probeWebUSBMagic': probeWebUSBMagic,
@@ -429,6 +441,35 @@ class FlutterNfcKit {
     return await _channel.invokeMethod('transceive', {
       'data': capdu,
       'timeout': timeout?.inMilliseconds ?? TRANSCEIVE_TIMEOUT,
+    });
+  }
+
+  /// Moves an ISO15693 tag into the **Selected** state (iOS only).
+  ///
+  /// Sends the ISO15693 `SELECT` command (`0x25`). This is needed because
+  /// CoreNFC/nfcd refuses the Address flag (`0x20`), so an addressed frame
+  /// cannot be sent through [transceive] on iOS; `SELECT` is the one addressed
+  /// frame CoreNFC builds itself. Once selected, commands that only exist in
+  /// Addressed or Selected mode (e.g. NXP ICODE SLIX2 `SET PASSWORD` `0xB3`,
+  /// `WRITE PASSWORD` `0xB4`, `PROTECT PAGE` `0xB6`) become reachable with
+  /// [transceive], which already forwards arbitrary flags/command/payload to
+  /// `NFCISO15693Tag.sendRequest`.
+  ///
+  /// [iso15693Flags] carries the request flags. Only the data-rate bits are
+  /// meaningful for `SELECT`; `select` and `inventory` do not apply to it.
+  /// Defaults to high data rate.
+  ///
+  /// The Selected state persists until the tag leaves the RF field or is
+  /// returned to Ready (e.g. by `Reset to Ready` `0x26`), so this only has to
+  /// be called once per session, before the first Selected-mode [transceive].
+  ///
+  /// There must be a valid session with an ISO15693 tag when invoking.
+  static Future<void> iso15693Select({
+    Iso15693RequestFlags? iso15693Flags,
+  }) async {
+    var flags = iso15693Flags ?? Iso15693RequestFlags(highDataRate: true);
+    await _channel.invokeMethod('iso15693Select', {
+      'iso15693Flags': flags.encode(),
     });
   }
 
