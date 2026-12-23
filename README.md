@@ -32,13 +32,11 @@ Please refer to [CONTRIBUTING.md](https://github.com/nfcim/flutter_nfc_kit/blob/
 
 ### Android
 
-We have the following minimum version requirements for Android plugin:
+The Android plugin requires Java 17 or newer and Android 7.0 (API level 24)
+or newer. The plugin and example app use Gradle 9.9.4, Android Gradle Plugin
+9.5.3 and Kotlin 2.5.0.
 
-* Java 17
-* Gradle 9.2.1
-* Android SDK 24 (you must set corresponding `jvmTarget` in your app's `build.gradle`)
-* Android Gradle Plugin 9.0.1
-* AGP 9 release builds using optimized resource shrinking must keep non-final resource IDs enabled with `android.nonFinalResIds=true`.
+AGP 9 release builds using optimized resource shrinking must keep non-final resource IDs enabled with `android.nonFinalResIds=true`.
 
 To use this plugin on Android, you also need to:
 
@@ -101,6 +99,24 @@ selection or guarantee a higher discovery success rate.
 The existing `androidCheckNDEF` parameter is deprecated. If explicitly provided,
 it overrides `checkNDEF` on Android only, preserving existing Android-only
 behavior. Replace it with `checkNDEF` to control discovery on both platforms.
+
+### Selected-mode ISO 15693 commands (iOS)
+
+Call `iso15693Select()` after polling an ISO15693 tag and before sending
+commands that require the Selected state:
+
+```dart
+final tag = await FlutterNfcKit.poll(readIso15693: true);
+if (tag.type == NFCTagType.iso15693) {
+  await FlutterNfcKit.iso15693Select();
+  final response = await FlutterNfcKit.transceive(selectedModeCommand);
+}
+```
+
+Pass the command to `transceive()` as a hex string or `Uint8List`, including
+the request flags, command code and payload required by the tag. The tag remains
+selected until it leaves the RF field or is reset to Ready, so
+`iso15693Select()` only needs to be called once per session.
 
 ### Performance Optimization (Android)
 

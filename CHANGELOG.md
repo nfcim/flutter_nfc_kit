@@ -221,8 +221,11 @@
 * Update Dart and Flutter package dependencies, generated serializers, and release tooling.
 * Update Android build tooling to AGP 9.0.1 and Kotlin 2.3.20; AGP 9 release builds using optimized resource shrinking require `android.nonFinalResIds=true`.
 
-## Unreleased
+## 3.7.1
 
-* Add `iso15693Select()` (iOS only) to move an ISO15693 tag into the Selected state (ISO15693 `SELECT`, `0x25`). CoreNFC/nfcd refuses the Address flag, so this is the only way to reach Addressed/Selected-only commands on iOS (e.g. NXP ICODE SLIX2 `SET PASSWORD` / `WRITE PASSWORD` / `PROTECT PAGE`); send them afterwards with `transceive()`.
-* Add cross-platform `checkNDEF` to control automatic NDEF discovery on Android and iOS (enabled by default). Deprecate `androidCheckNDEF`, retaining it as an explicit Android-only override for compatibility.
-* Release iOS reader state after invalidation even when `poll()` has already returned, clean up failed connections, and ignore stale discovery/setup callbacks.
+* Add `checkNDEF` to `poll()` so apps using raw commands can skip automatic NDEF discovery on Android and iOS. Discovery remains enabled by default. `androidCheckNDEF` is deprecated in favor of `checkNDEF`, but still works as an Android-only override.
+* Add `iso15693Select()` on iOS to put an ISO15693 tag into the Selected state before sending Selected-mode commands with `transceive()`. This enables operations such as password and page-protection commands on NXP ICODE SLIX2 tags.
+* Preserve vCard properties, including photos, when NDEF records are read and written again by updating `ndef` to 0.6.0.
+* Improve iOS reader session cleanup after failed connections and invalidation so stale callbacks do not interfere with subsequent scans.
+* Fix iOS builds when integrating the plugin with Swift Package Manager.
+* Update Android build tooling to Gradle 9.9.4, Android Gradle Plugin 9.5.3 and Kotlin 2.5.0.
