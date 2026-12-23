@@ -223,5 +223,6 @@
 
 ## Unreleased
 
+* Add `iso15693Select()` (iOS only) to move an ISO15693 tag into the Selected state (ISO15693 `SELECT`, `0x25`). CoreNFC/nfcd refuses the Address flag, so this is the only way to reach Addressed/Selected-only commands on iOS (e.g. NXP ICODE SLIX2 `SET PASSWORD` / `WRITE PASSWORD` / `PROTECT PAGE`); send them afterwards with `transceive()`.
 * Add cross-platform `checkNDEF` to control automatic NDEF discovery on Android and iOS (enabled by default). Deprecate `androidCheckNDEF`, retaining it as an explicit Android-only override for compatibility.
 * Release iOS reader state after invalidation even when `poll()` has already returned, clean up failed connections, and ignore stale discovery/setup callbacks.

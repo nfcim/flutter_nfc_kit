@@ -198,6 +198,30 @@ public class FlutterNfcKitPlugin: NSObject, FlutterPlugin, NFCTagReaderSessionDe
             } else {
                 result(FlutterError(code: "406", message: "No tag polled", details: nil))
             }
+        } else if call.method == "iso15693Select" {
+            let arguments = call.arguments as! [String : Any?]
+            if case let .iso15693(tag) = tag {
+                let rawFlags = (arguments["iso15693Flags"] as? UInt8) ?? 0
+                if #available(iOS 13, *) {
+                    // CoreNFC builds the addressed SELECT frame itself, which is
+                    // why this is reachable on iOS at all: nfcd refuses the
+                    // Address flag (0x20) that a caller-supplied addressed frame
+                    // (e.g. via `transceive`) would need. Only the data-rate bits
+                    // of `rawFlags` are meaningful here; `select`/`inventory` do
+                    // not apply to SELECT.
+                    tag.select(requestFlags: NFCISO15693RequestFlag(rawValue: rawFlags)) { (error: Error?) in
+                        if let error = error {
+                            result(FlutterError(code: "500", message: "Communication error", details: error.localizedDescription))
+                        } else {
+                            result(nil)
+                        }
+                    }
+                } else {
+                    result(FlutterError(code: "405", message: "Select for iso15693 not supported on iOS < 13.0", details: nil))
+                }
+            } else {
+                result(FlutterError(code: "405", message: "Select not supported on this type of card", details: nil))
+            }
         } else if call.method == "readBlock" {
             let arguments = call.arguments as! [String : Any?]
             if case let .iso15693(tag) = tag {

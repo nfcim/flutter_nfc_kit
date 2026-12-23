@@ -444,6 +444,35 @@ class FlutterNfcKit {
     });
   }
 
+  /// Moves an ISO15693 tag into the **Selected** state (iOS only).
+  ///
+  /// Sends the ISO15693 `SELECT` command (`0x25`). This is needed because
+  /// CoreNFC/nfcd refuses the Address flag (`0x20`), so an addressed frame
+  /// cannot be sent through [transceive] on iOS; `SELECT` is the one addressed
+  /// frame CoreNFC builds itself. Once selected, commands that only exist in
+  /// Addressed or Selected mode (e.g. NXP ICODE SLIX2 `SET PASSWORD` `0xB3`,
+  /// `WRITE PASSWORD` `0xB4`, `PROTECT PAGE` `0xB6`) become reachable with
+  /// [transceive], which already forwards arbitrary flags/command/payload to
+  /// `NFCISO15693Tag.sendRequest`.
+  ///
+  /// [iso15693Flags] carries the request flags. Only the data-rate bits are
+  /// meaningful for `SELECT`; `select` and `inventory` do not apply to it.
+  /// Defaults to high data rate.
+  ///
+  /// The Selected state persists until the tag leaves the RF field or is
+  /// returned to Ready (e.g. by `Reset to Ready` `0x26`), so this only has to
+  /// be called once per session, before the first Selected-mode [transceive].
+  ///
+  /// There must be a valid session with an ISO15693 tag when invoking.
+  static Future<void> iso15693Select({
+    Iso15693RequestFlags? iso15693Flags,
+  }) async {
+    var flags = iso15693Flags ?? Iso15693RequestFlags(highDataRate: true);
+    await _channel.invokeMethod('iso15693Select', {
+      'iso15693Flags': flags.encode(),
+    });
+  }
+
   /// Read NDEF records (in decoded format, Android & iOS only).
   ///
   /// There must be a valid session when invoking.
